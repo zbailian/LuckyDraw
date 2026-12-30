@@ -1,0 +1,3270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>幸运抽奖</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<script async src="https://fastly.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" id="xlsxLib"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:'Noto Sans SC',system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+    color:#ffe9c9;
+    background:
+      radial-gradient(1100px 620px at 50% -12%, #b7221e 0%, #8d1214 36%, #610b0e 68%, #3d0608 100%);
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    overflow:hidden;
+  }
+  body::before{
+    content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+    background-image:radial-gradient(rgba(255,224,160,.08) 1px, transparent 1px);
+    background-size:24px 24px;
+    opacity:.5;
+  }
+  body::after{
+    content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:radial-gradient(closest-side, transparent 55%, rgba(0,0,0,.45) 100%);
+  }
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:60}
+
+  /* ===== 顶部 ===== */
+  header{
+    position:relative;z-index:2;
+    padding:16px 28px 6px;
+    text-align:center;
+    flex:0 0 auto;
+  }
+  .title{
+    margin:0;
+    font-family:'Noto Serif SC',Georgia,serif;
+    font-weight:900;
+    font-size:clamp(24px,2.5vw,42px);
+    letter-spacing:.06em;
+    background:linear-gradient(180deg,#fff6d8 0%,#f7d17a 45%,#d69f3d 100%);
+    -webkit-background-clip:text;background-clip:text;
+    color:transparent;
+    text-shadow:0 6px 26px rgba(255,180,80,.28);
+    display:inline-block;
+    padding:0 56px;
+  }
+  .subtitle{
+    margin:6px 0 0;font-size:clamp(11px,.82vw,13px);
+    letter-spacing:.32em;text-transform:uppercase;
+    color:rgba(255,225,180,.55);
+  }
+  .lantern{
+    position:absolute;top:-4px;width:34px;height:46px;border-radius:50% 50% 46% 46%;
+    background:radial-gradient(circle at 34% 26%, #ff6a52, #cf1f16 62%, #8c0f0c);
+    box-shadow:0 0 26px rgba(255,90,60,.45), inset -4px -6px 12px rgba(0,0,0,.35);
+    z-index:1;
+  }
+  .lantern::before,.lantern::after{
+    content:'';position:absolute;left:50%;transform:translateX(-50%);
+    width:16px;height:5px;border-radius:2px;background:#f2cd82;
+  }
+  .lantern::before{top:-5px}
+  .lantern::after{bottom:-5px}
+  .lantern i{
+    position:absolute;left:50%;top:100%;transform:translateX(-50%);
+    width:2px;height:20px;background:linear-gradient(#f2cd82,rgba(242,205,130,0));display:block;
+  }
+  .lantern.l1{left:26px;animation:sway 4.6s ease-in-out infinite}
+  .lantern.l2{right:26px;animation:sway 5.4s ease-in-out infinite reverse}
+  @keyframes sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+
+  /* ===== 奖项标签 ===== */
+  .tabs{
+    position:relative;z-index:2;
+    display:flex;justify-content:center;gap:10px;flex-wrap:wrap;
+    padding:10px 28px 12px;flex:0 0 auto;
+  }
+  .tab{
+    border:1px solid rgba(245,210,118,.32);
+    background:rgba(255,255,255,.045);
+    color:#ffe3b3;
+    border-radius:999px;
+    padding:8px 18px;
+    font-size:clamp(13px,1vw,16px);
+    font-family:inherit;
+    cursor:pointer;
+    transition:.22s;
+    display:flex;align-items:center;gap:8px;
+  }
+  .tab span.num{font-size:.8em;color:rgba(255,220,160,.6)}
+  .tab:hover{background:rgba(255,255,255,.1);border-color:rgba(245,210,118,.6)}
+  .tab.active{
+    background:linear-gradient(180deg,#fff0c4,#e9bb5f);
+    color:#701010;font-weight:700;border-color:#fff0c4;
+    box-shadow:0 6px 22px rgba(255,190,90,.35);
+  }
+  .tab.active span.num{color:rgba(112,16,16,.65)}
+  .tab.done{opacity:.55}
+  .tab.done::after{content:'✓'}
+
+  /* ===== 舞台 ===== */
+  main{
+    position:relative;z-index:2;
+    flex:1 1 auto;min-height:0;
+    padding:0 24px;
+    display:flex;flex-direction:column;
+  }
+  .stage{
+    flex:1 1 auto;min-height:0;
+    border:1px solid rgba(245,210,118,.26);
+    border-radius:18px;
+    background:linear-gradient(180deg,rgba(0,0,0,.24),rgba(0,0,0,.12));
+    box-shadow:inset 0 0 60px rgba(0,0,0,.35), 0 18px 50px rgba(0,0,0,.28);
+    display:flex;flex-direction:column;
+    overflow:hidden;
+  }
+  .stage-bar{
+    flex:0 0 auto;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:10px 18px;
+    border-bottom:1px solid rgba(245,210,118,.16);
+    font-size:clamp(12px,.95vw,15px);
+    color:rgba(255,230,190,.78);
+    background:rgba(0,0,0,.12);
+  }
+  .stage-bar>div{white-space:nowrap}
+  .stage-bar b{color:#ffe08f;font-weight:700}
+  .stage-bar .dot{opacity:.35;margin:0 8px}
+  .grid{
+    flex:1 1 auto;min-height:0;overflow:auto;
+    padding:14px;
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(96px,1fr));
+    grid-auto-rows:auto;
+    gap:9px;
+    align-content:start;
+  }
+  .grid::-webkit-scrollbar{width:6px}
+  .grid::-webkit-scrollbar-thumb{background:rgba(245,210,118,.28);border-radius:3px}
+  /* 自适应铺满：列数由脚本计算，行高/列宽拉伸铺满舞台，字号随单元格缩放 */
+  .grid.fit{align-content:stretch;overflow:hidden}
+  .grid.fit .cell{
+    min-height:0;padding:4px 6px;border-radius:10px;
+    font-size:var(--cell-fs,clamp(13px,1.02vw,18px));
+    transition:transform .12s, background .12s, box-shadow .12s, opacity .12s;
+  }
+  .grid.fit .cell span{padding:0 2px}
+  .grid.dense{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;padding:10px}
+  .grid.dense .cell{font-size:clamp(12px,.82vw,15px);padding:4px 5px;border-radius:8px;min-height:36px}
+  .grid.xdense{grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:4px;padding:8px}
+  .grid.xdense .cell{font-size:12px;padding:2px 4px;border-radius:6px;min-height:30px}
+  .grid-empty{
+    grid-column:1/-1;display:flex;align-items:center;justify-content:center;
+    text-align:center;color:rgba(255,225,180,.5);font-size:15px;line-height:2;padding:40px 12px;
+  }
+  .cell{
+    display:flex;align-items:center;justify-content:center;
+    padding:6px 8px;
+    min-height:46px;
+    border-radius:9px;
+    border:1px solid rgba(245,210,118,.18);
+    background:rgba(255,255,255,.05);
+    color:#ffe6c2;
+    font-size:clamp(13px,1.02vw,18px);
+    letter-spacing:.02em;
+    transition:transform .12s, background .12s, box-shadow .12s;
+    overflow:hidden;
+  }
+  .cell span{
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-size:calc(1em * var(--name-scale,1));
+  }
+  .cell.long-name span{overflow:visible;text-overflow:clip;letter-spacing:0}
+  .cell.flash{
+    background:linear-gradient(180deg,#fff8e2,#efc877);
+    color:#7a1111;font-weight:700;border-color:#fff8e2;
+    box-shadow:0 0 26px rgba(255,205,110,.65);
+    transform:scale(1.05);
+  }
+  .cell.won{
+    opacity:.32;
+    background:rgba(255,255,255,.02);
+    color:rgba(255,230,190,.6);
+    border-style:dashed;
+  }
+  .cell.winner{
+    opacity:1;
+    background:linear-gradient(160deg,#fff6d8,#f2c667 55%,#d99a35);
+    color:#7a1010;font-weight:700;
+    border-color:#fff8e2;
+    box-shadow:0 0 34px rgba(255,200,90,.85), inset 0 0 12px rgba(255,255,255,.55);
+    animation:pop .55s cubic-bezier(.2,1.5,.4,1) both, glow 1.8s ease-in-out .55s infinite;
+    z-index:1;
+  }
+  @keyframes pop{0%{transform:scale(.86)}60%{transform:scale(1.12)}100%{transform:scale(1.02)}}
+  @keyframes glow{0%,100%{box-shadow:0 0 24px rgba(255,200,90,.6)}50%{box-shadow:0 0 46px rgba(255,215,120,.95)}}
+
+  /* ===== 控制区 ===== */
+  .round-info{
+    flex:0 0 auto;text-align:center;padding:12px 0 0;
+    font-size:clamp(13px,1.1vw,17px);
+    color:rgba(255,230,190,.7);
+    letter-spacing:.04em;
+  }
+  .round-info b{
+    color:#ffe08f;font-weight:700;font-size:1.45em;
+    margin:0 4px;vertical-align:-1px;
+    text-shadow:0 0 16px rgba(255,200,90,.45);
+  }
+  .round-info.done{color:rgba(255,205,150,.5)}
+  .controls{
+    flex:0 0 auto;
+    display:flex;align-items:center;justify-content:center;gap:14px;
+    padding:14px 4px 12px;
+    flex-wrap:wrap;
+  }
+  .draw-btn{
+    min-width:230px;height:62px;
+    border:none;border-radius:999px;
+    background:linear-gradient(180deg,#fff3cb 0%,#f3c86c 48%,#d59b34 100%);
+    color:#7a1010;
+    font-family:'Noto Serif SC',serif;
+    font-size:clamp(18px,1.5vw,24px);font-weight:900;letter-spacing:.28em;
+    text-indent:.28em;
+    cursor:pointer;
+    box-shadow:0 12px 32px rgba(255,180,70,.38), inset 0 -3px 0 rgba(150,90,20,.35);
+    transition:transform .16s, box-shadow .2s, filter .2s;
+  }
+  .draw-btn:hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(255,190,80,.5), inset 0 -3px 0 rgba(150,90,20,.35)}
+  .draw-btn:active{transform:translateY(1px) scale(.99)}
+  .draw-btn.stop{
+    background:linear-gradient(180deg,#ff8f7a,#d92b1f 55%,#a5120d);
+    color:#fff6e0;
+    box-shadow:0 12px 34px rgba(220,50,30,.5);
+    animation:breathe 1.1s ease-in-out infinite;
+  }
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+  .draw-btn:disabled{filter:grayscale(.4) brightness(.8);cursor:not-allowed}
+  .ghost{
+    border:1px solid rgba(245,210,118,.32);
+    background:rgba(255,255,255,.05);
+    color:#ffe3b3;
+    border-radius:999px;
+    padding:0 20px;height:42px;
+    font-size:14px;font-family:inherit;cursor:pointer;
+    transition:.2s;
+  }
+  .ghost:hover{background:rgba(255,255,255,.12);border-color:rgba(245,210,118,.65)}
+
+  /* ===== 中奖名单 ===== */
+  .winners{
+    flex:0 0 auto;
+    max-height:116px;overflow:auto;
+    margin:0 24px 14px;
+    padding:10px 14px;
+    border:1px solid rgba(245,210,118,.18);
+    border-radius:14px;
+    background:rgba(0,0,0,.2);
+    position:relative;z-index:2;
+  }
+  .winners::-webkit-scrollbar{width:6px}
+  .winners::-webkit-scrollbar-thumb{background:rgba(245,210,118,.28);border-radius:3px}
+  .winners .empty{font-size:13px;color:rgba(255,225,180,.4);letter-spacing:.08em}
+  .wgroup{display:flex;align-items:flex-start;gap:10px;padding:3px 0;flex-wrap:wrap}
+  .wlabel{
+    flex:0 0 auto;font-size:12px;font-weight:700;color:#f5cf84;
+    padding:2px 9px;border-radius:6px;border:1px solid rgba(245,210,118,.3);
+    letter-spacing:.06em;background:rgba(245,210,118,.08);
+  }
+  .chip{
+    font-size:13px;color:#fff0d2;
+    padding:2px 10px;border-radius:999px;
+    background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.08);
+    animation:fadeIn .35s ease both;
+  }
+  .chip.long-name{font-size:max(11px,calc(13px * var(--name-scale,1)));white-space:nowrap}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+  /* ===== 提示 ===== */
+  .toast{
+    position:fixed;left:50%;bottom:236px;transform:translate(-50%,14px);
+    z-index:96;
+    padding:12px 26px;border-radius:999px;
+    background:linear-gradient(180deg,rgba(255,246,216,.98),rgba(240,200,120,.98));
+    color:#7a1010;font-weight:700;font-size:16px;
+    box-shadow:0 14px 40px rgba(0,0,0,.35);
+    opacity:0;pointer-events:none;transition:.32s;
+    max-width:86vw;width:max-content;text-align:center;
+    line-height:1.5;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ===== 本轮中奖名单 ===== */
+  .result-mask{background:rgba(20,2,4,.62);backdrop-filter:blur(2px);z-index:95}
+  .result-card{
+    width:min(900px,92vw);max-height:84vh;overflow:auto;
+    text-align:center;padding:30px 34px 26px;border-radius:22px;
+    background:linear-gradient(180deg,#6b1013,#470709);
+    border:1px solid rgba(245,210,118,.45);
+    box-shadow:0 30px 90px rgba(0,0,0,.65), inset 0 0 60px rgba(255,190,80,.08);
+    animation:resultIn .38s cubic-bezier(.2,1.4,.4,1) both;
+  }
+  @keyframes resultIn{from{opacity:0;transform:scale(.9) translateY(10px)}to{opacity:1;transform:none}}
+  .result-kicker{font-size:13px;letter-spacing:.4em;text-indent:.4em;color:rgba(255,225,180,.6);margin-bottom:8px}
+  .result-prize{
+    font-family:'Noto Serif SC',serif;font-weight:900;
+    font-size:clamp(22px,2.4vw,34px);color:#ffe08f;
+    margin-bottom:18px;letter-spacing:.06em;text-shadow:0 4px 20px rgba(255,180,80,.3);
+  }
+  .result-names{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 12px;margin-bottom:18px}
+  .result-names .rname{
+    font-family:'Noto Serif SC',serif;font-weight:700;
+    font-size:clamp(20px,2vw,34px);color:#fff3d0;
+    padding:6px 18px;border-radius:12px;
+    background:linear-gradient(180deg,rgba(255,220,140,.2),rgba(255,190,90,.07));
+    border:1px solid rgba(245,210,118,.32);
+    box-shadow:0 6px 18px rgba(0,0,0,.25);
+    animation:nameIn .4s cubic-bezier(.2,1.5,.4,1) both;
+  }
+  .result-names .rname b{display:block;font-weight:700}
+  .result-names .rname.long-name b{font-size:calc(1em * var(--name-scale,1));white-space:nowrap;letter-spacing:0}
+  .result-names .rname small{
+    display:block;margin-top:2px;
+    font-family:'Noto Sans SC',sans-serif;font-size:12px;font-weight:400;
+    color:rgba(255,235,200,.62);letter-spacing:.02em;
+  }
+  @keyframes nameIn{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+  .result-note{font-size:14px;color:rgba(255,225,180,.62);margin-bottom:8px;line-height:1.7}
+  .result-fair{font-size:12px;color:rgba(255,225,180,.42);margin-bottom:20px;line-height:1.6;letter-spacing:.03em}
+  .result-fair b{color:rgba(255,225,180,.72);font-weight:600;letter-spacing:.1em;margin-left:6px;font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+  .result-card .btn-primary{padding:11px 34px;font-size:15px}
+
+  /* ===== 弹窗 ===== */
+  .mask{
+    position:fixed;inset:0;z-index:90;
+    background:rgba(20,2,4,.72);backdrop-filter:blur(4px);
+    display:none;align-items:center;justify-content:center;padding:20px;
+  }
+  .mask.show{display:flex}
+  .dialog{
+    width:min(620px,94vw);max-height:90vh;
+    display:flex;flex-direction:column;overflow:hidden;
+    background:linear-gradient(180deg,#5d0d10,#420709);
+    border:1px solid rgba(245,210,118,.3);
+    border-radius:18px;
+    padding:24px 26px 20px;
+    box-shadow:0 30px 80px rgba(0,0,0,.6);
+  }
+  .dialog-body{overflow:auto;min-height:0;padding-right:6px;margin-right:-6px}
+  .dialog-body::-webkit-scrollbar{width:6px}
+  .dialog-body::-webkit-scrollbar-thumb{background:rgba(245,210,118,.25);border-radius:3px}
+  .dialog h3{
+    margin:0 0 4px;font-family:'Noto Serif SC',serif;font-size:20px;color:#ffe08f;letter-spacing:.08em;
+  }
+  .dialog p.tip{margin:0 0 16px;font-size:12.5px;color:rgba(255,225,180,.55);line-height:1.7}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13px;color:rgba(255,230,190,.8);margin-bottom:6px}
+  input[type=text],input[type=number],textarea,select{
+    width:100%;padding:10px 12px;
+    background:rgba(0,0,0,.3);
+    border:1px solid rgba(245,210,118,.22);
+    border-radius:9px;
+    color:#fff2d6;font-size:14px;font-family:inherit;
+    outline:none;transition:.2s;
+  }
+  input[type=text]:focus,input[type=number]:focus,textarea:focus,select:focus{border-color:rgba(245,210,118,.7);background:rgba(0,0,0,.4)}
+  textarea{resize:vertical;min-height:100px;line-height:1.8;letter-spacing:.04em}
+  select option,select optgroup{background:#4a0a0d;color:#fff2d6}
+
+  /* 参与人员导入 */
+  .import-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .import-bar .ghost{height:36px;padding:0 16px;font-size:13px}
+  .import-msg{margin-top:8px;font-size:12.5px;line-height:1.65;color:rgba(255,225,180,.55)}
+  .import-msg.ok{color:#a9e6a9}
+  .import-msg.err{color:#ffb3a3}
+  .import-preview{
+    margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;
+    max-height:96px;overflow:auto;padding:8px;
+    border:1px dashed rgba(245,210,118,.2);border-radius:9px;background:rgba(0,0,0,.15);
+  }
+  .dept-chip{
+    font-size:12px;color:#ffe6bd;padding:2px 9px;border-radius:999px;
+    background:rgba(255,255,255,.06);border:1px solid rgba(245,210,118,.18);white-space:nowrap;
+  }
+  .dept-chip.full{color:#ffd0a0;border-color:rgba(255,150,90,.55);background:rgba(255,120,60,.14)}
+
+  /* 部门上限 */
+  .dept-row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:6px 2px;border-bottom:1px dashed rgba(245,210,118,.12);
+  }
+  .dept-row:last-child{border-bottom:none}
+  .dept-name{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;color:#fff0d2}
+  .dept-name b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}
+  .dept-name span{font-size:12px;color:rgba(255,225,180,.5);flex:0 0 auto}
+  .dept-limit{display:flex;align-items:center;gap:6px;flex:0 0 auto;font-size:12px;color:rgba(255,225,180,.55)}
+  .dept-limit input{width:86px;text-align:center;padding:7px 6px}
+  .dept-empty{font-size:12.5px;color:rgba(255,225,180,.45);padding:6px 2px}
+
+  .prize-head,.prize-row{display:grid;grid-template-columns:1fr 78px 92px 30px;gap:8px;align-items:center}
+  .prize-head{margin-bottom:7px}
+  .prize-head span{font-size:11.5px;color:rgba(255,225,180,.5);text-align:center;letter-spacing:.04em}
+  .prize-head span:first-child{text-align:left;padding-left:2px}
+  .prize-row{margin-bottom:0}
+  .prize-row input[type=text]{min-width:0}
+  .prize-row input[type=number]{text-align:center;padding:9px 4px}
+  .prize-block .plan{font-size:11.5px;color:rgba(255,225,180,.42);margin:3px 0 8px;padding-left:2px}
+  .prize-row .unit{font-size:12px;color:rgba(255,225,180,.5)}
+  .prize-row .del{
+    width:30px;height:30px;flex:0 0 auto;border-radius:8px;cursor:pointer;
+    border:1px solid rgba(245,210,118,.22);background:transparent;color:rgba(255,225,180,.6);
+    font-size:16px;line-height:1;
+  }
+  .prize-row .del:hover{color:#ff9c8a;border-color:rgba(255,120,100,.5)}
+  .switch{display:flex;align-items:center;gap:9px;font-size:13px;color:rgba(255,230,190,.8);cursor:pointer;user-select:none}
+  .switch input{width:16px;height:16px;accent-color:#e9bb5f;cursor:pointer}
+
+  /* 自动停止时间与自定义音效 */
+  .duration-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .duration-row input[type=number]{width:110px;flex:0 0 auto;text-align:center}
+  .duration-hint{flex:1 1 240px;font-size:12px;line-height:1.65;color:rgba(255,225,180,.5)}
+  .sound-list{display:flex;flex-direction:column;gap:8px}
+  .sound-item{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:10px 12px;border:1px solid rgba(245,210,118,.16);border-radius:10px;
+    background:rgba(0,0,0,.16);
+  }
+  .sound-info{flex:1 1 205px;min-width:0}
+  .sound-title{font-size:13px;font-weight:600;color:#fff0d2}
+  .sound-desc{font-size:11.5px;line-height:1.55;color:rgba(255,225,180,.5);margin-top:2px}
+  .sound-file{
+    margin-top:4px;font-size:11.5px;line-height:1.45;color:rgba(255,225,180,.55);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .sound-file.custom{color:#a9e6a9}
+  .sound-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 0 auto}
+  .sound-actions .ghost{height:32px;padding:0 12px;font-size:12px;border-radius:8px}
+  .sound-actions .ghost:disabled{opacity:.32;cursor:not-allowed}
+  .dialog-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+  .btn-primary{
+    border:none;border-radius:10px;padding:10px 24px;cursor:pointer;
+    background:linear-gradient(180deg,#fff0c4,#e0ad4d);color:#701010;font-weight:700;font-size:14px;font-family:inherit;
+  }
+  .btn-plain{
+    border:1px solid rgba(245,210,118,.3);background:transparent;color:#ffe3b3;
+    border-radius:10px;padding:10px 20px;cursor:pointer;font-size:14px;font-family:inherit;
+  }
+  .warn{font-size:14px;color:#ffe6c2;line-height:1.9;margin:2px 0 4px}
+
+  /* ===== 中奖调整 ===== */
+  .adj-tools{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+  .adj-tools input[type=text]{flex:1 1 180px;min-width:0;padding:9px 12px}
+  .adj-tools select{flex:0 0 auto;width:auto;padding:9px 10px;font-size:13px;cursor:pointer}
+  .adj-count{font-size:12px;color:rgba(255,225,180,.55);flex:0 0 auto}
+  .adj-dept{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;min-height:22px}
+  .adj-dept-empty{font-size:12px;color:rgba(255,225,180,.45)}
+  .adj-list{
+    flex:1 1 auto;min-height:160px;max-height:46vh;overflow:auto;
+    border:1px solid rgba(245,210,118,.16);border-radius:12px;background:rgba(0,0,0,.18);
+    padding:4px 10px;
+  }
+  .adj-list::-webkit-scrollbar{width:6px}
+  .adj-list::-webkit-scrollbar-thumb{background:rgba(245,210,118,.25);border-radius:3px}
+  .adj-row{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px dashed rgba(245,210,118,.12)}
+  .adj-row:last-child{border-bottom:none}
+  .adj-who{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .adj-who b{font-size:14px;font-weight:600;color:#fff0d2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .adj-who b.long-name{font-size:max(11px,calc(14px * var(--name-scale,1)));overflow:visible;text-overflow:clip;letter-spacing:0}
+  .adj-row.is-won .adj-who b{color:#ffe08f}
+  .adj-meta{font-size:11.5px;color:rgba(255,225,180,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .adj-badge{
+    flex:0 0 auto;font-size:12px;padding:2px 9px;border-radius:999px;
+    color:rgba(255,225,180,.45);border:1px solid rgba(245,210,118,.18);white-space:nowrap;
+  }
+  .adj-badge.won{color:#7a1010;font-weight:700;background:linear-gradient(180deg,#fff0c4,#e9bb5f);border-color:#fff0c4}
+  .adj-select{flex:0 0 auto;width:auto;max-width:190px;font-size:12.5px;padding:7px 8px;cursor:pointer}
+  .adj-empty{text-align:center;font-size:13px;color:rgba(255,225,180,.45);padding:26px 8px;line-height:1.8}
+
+  @media (max-width:760px){
+    header{padding:12px 14px 2px}
+    .title{padding:0 26px;font-size:clamp(15px,4.8vw,22px);letter-spacing:.04em}
+    .lantern{width:22px;height:30px}
+    .lantern.l1{left:8px}.lantern.l2{right:8px}
+    .tabs{padding:8px 10px;gap:7px}
+    .tab{padding:6px 12px;font-size:12px}
+    main{padding:0 10px}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;padding:9px}
+    .grid.fit{padding:8px}
+    .grid.dense{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px}
+    .grid.xdense{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}
+    .cell{font-size:12.5px;padding:4px 5px}
+    .controls{padding:10px 0;gap:9px}
+    .draw-btn{min-width:180px;height:52px;font-size:18px}
+    .ghost{height:38px;padding:0 14px;font-size:13px}
+    .winners{margin:0 10px 10px;max-height:96px}
+    .stage-bar{font-size:11px;padding:7px 10px;gap:8px}
+    .stage-bar .dot,.stage-bar .m-hide{display:none}
+    .dialog{padding:20px 18px 16px}
+    .prize-head,.prize-row{grid-template-columns:1fr 54px 60px 26px;gap:6px}
+    .prize-head span{font-size:10.5px}
+    .prize-row input[type=text]{font-size:13px;padding:8px}
+    .prize-row input[type=number]{font-size:13px;padding:8px 2px}
+    .result-card{padding:24px 18px 20px}
+    .result-names .rname{font-size:20px;padding:5px 12px}
+    .dept-name b{max-width:160px}
+    .adj-row{flex-wrap:wrap}
+    .adj-who{flex:1 1 100%}
+    .adj-select{max-width:100%;flex:1 1 auto}
+    .adj-tools select{flex:1 1 auto}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="fx"></canvas>
+
+<header>
+  <div class="lantern l1"><i></i></div>
+  <div class="lantern l2"><i></i></div>
+  <h1 class="title" id="pageTitle">幸运抽奖</h1>
+  <p class="subtitle">LUCKY DRAW</p>
+</header>
+
+<div class="tabs" id="tabs"></div>
+
+<main>
+  <section class="stage">
+    <div class="stage-bar">
+      <div><span>当前奖项</span> <b id="curPrize">三等奖</b></div>
+      <div class="stats">
+        <span>已抽</span> <b id="prizeProgress">0/1</b>
+        <span class="dot">|</span>
+        <span>候选</span> <b id="poolCount">0</b> <span>人</span>
+        <span class="dot">|</span>
+        <span class="m-hide">已中奖</span> <b class="m-hide" id="wonCount">0</b> <span class="m-hide">人</span>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <div class="round-info" id="roundInfo">本轮将抽出 5 人</div>
+
+  <div class="controls">
+    <button class="draw-btn" id="drawBtn">开始抽奖</button>
+    <button class="ghost" id="resetBtn">重置</button>
+    <button class="ghost" id="setBtn">名单与奖项</button>
+    <button class="ghost" id="adjBtn">中奖调整</button>
+    <button class="ghost" id="soundBtn">🔊 音效</button>
+    <button class="ghost" id="fsBtn">全屏</button>
+  </div>
+</main>
+
+<div class="winners" id="winners"><span class="empty">中奖名单将在这里滚动出现，祝好运。</span></div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ===== 弹窗：本轮中奖人员名单 ===== -->
+<div class="mask result-mask" id="resultMask">
+  <div class="result-card">
+    <div class="result-kicker">本 轮 中 奖 名 单</div>
+    <div class="result-prize" id="resultPrize"></div>
+    <div class="result-names" id="resultNames"></div>
+    <div class="result-note" id="resultNote"></div>
+    <div class="result-fair" id="resultFair"></div>
+    <button class="btn-primary" id="resultClose">继续抽奖</button>
+  </div>
+</div>
+
+<!-- ===== 弹窗：名单与奖项设置 ===== -->
+<div class="mask" id="setMask">
+  <div class="dialog">
+    <h3>名单与奖项设置</h3>
+    <p class="tip">参与人员可从 Excel / CSV 导入（需包含「部门 / 工号 / 姓名」列）。「每次抽取」控制一轮抽几人，例如 5 名按 2 名一轮，就是 2 + 2 + 1 分三次抽完。每次点击「开始抽奖」时，仅未中奖人员的位置会重新随机排列；开奖结果仍由独立的加密级随机抽取产生。保存后立即生效并自动保存，已有中奖记录会保留。</p>
+    <div class="dialog-body">
+
+    <div class="field">
+      <label>活动标题</label>
+      <input type="text" id="setTitle" maxlength="30">
+    </div>
+
+    <div class="field">
+      <label for="setDuration">自动停止时间（秒）</label>
+      <div class="duration-row">
+        <input type="number" id="setDuration" min="1" max="600" step="1" inputmode="numeric">
+        <span class="duration-hint">点击「开始抽奖」后自动开奖，默认 30 秒，可设置 1–600 秒；点击「停止」可提前开奖。</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>参与人员（<span id="nameTotal">0</span> 人 · <span id="deptTotal">0</span> 个部门）</label>
+      <div class="import-bar">
+        <button class="ghost" id="importBtn" type="button">上传 Excel / CSV</button>
+        <button class="ghost" id="tplBtn" type="button">下载模板</button>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none">
+      </div>
+      <div class="import-msg" id="importMsg"></div>
+      <div class="import-preview" id="importPreview" style="display:none"></div>
+    </div>
+
+    <div class="field">
+      <label>奖项设置（名称 / 总名额 / 每次抽取）</label>
+      <div class="prize-head"><span>奖项名称</span><span>总名额</span><span>每次抽取</span><span></span></div>
+      <div id="prizeEditor"></div>
+      <button class="ghost" id="addPrize" type="button" style="height:34px;padding:0 14px;font-size:13px;margin-top:2px">+ 添加奖项</button>
+    </div>
+
+    <div class="field">
+      <label>部门中奖上限（每人只计一次；留空或填 0 表示不限）</label>
+      <div id="deptEditor"></div>
+    </div>
+
+    <div class="field" style="margin-bottom:4px">
+      <label class="switch"><input type="checkbox" id="setNoRepeat"><span>已中奖的人不再参与后续抽奖</span></label>
+    </div>
+
+    <div class="field" style="margin-bottom:4px">
+      <label>自定义音效（可选，支持 MP3 / WAV / OGG / M4A 等音频，单个文件不超过 10 MB）</label>
+      <div class="sound-list">
+        <div class="sound-item">
+          <div class="sound-info">
+            <div class="sound-title">抽奖进行音效</div>
+            <div class="sound-desc">点击「开始抽奖」后循环播放，停止或自动开奖时结束。</div>
+            <div class="sound-file" id="soundRollFile">内置：紧张节奏</div>
+          </div>
+          <div class="sound-actions">
+            <button class="ghost" id="soundRollUpload" type="button">上传</button>
+            <button class="ghost" id="soundRollPreview" type="button">试听</button>
+            <button class="ghost" id="soundRollClear" type="button">恢复内置</button>
+            <input type="file" id="soundRollInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" hidden>
+          </div>
+        </div>
+        <div class="sound-item">
+          <div class="sound-info">
+            <div class="sound-title">开奖音效</div>
+            <div class="sound-desc">每轮开奖时播放一次；未上传时使用内置提示音。</div>
+            <div class="sound-file" id="soundRevealFile">内置：中奖提示音</div>
+          </div>
+          <div class="sound-actions">
+            <button class="ghost" id="soundRevealUpload" type="button">上传</button>
+            <button class="ghost" id="soundRevealPreview" type="button">试听</button>
+            <button class="ghost" id="soundRevealClear" type="button">恢复内置</button>
+            <input type="file" id="soundRevealInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" hidden>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <div class="dialog-foot">
+      <button class="btn-plain" id="setCancel">取消</button>
+      <button class="btn-primary" id="setSave">保存并应用</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 弹窗：中奖调整（误触兜底） ===== -->
+<div class="mask" id="adjMask">
+  <div class="dialog" style="width:min(700px,94vw)">
+    <h3>中奖调整</h3>
+    <p class="tip">误触兜底：可以直接取消某人的中奖记录，或把某人指定 / 调整为某个奖项的中奖者。每人只保留一条中奖记录（调整到其他奖项会从原奖项移出）；调整立即生效并自动保存，同时遵守奖项名额和部门上限。</p>
+    <div class="adj-tools">
+      <input type="text" id="adjSearch" placeholder="搜索姓名 / 工号 / 部门" autocomplete="off">
+      <select id="adjFilter">
+        <option value="all">全部人员</option>
+        <option value="won">已中奖</option>
+        <option value="none">未中奖</option>
+      </select>
+      <span class="adj-count" id="adjCount"></span>
+    </div>
+    <div class="adj-dept" id="adjDept"></div>
+    <div class="adj-list" id="adjList"></div>
+    <div class="dialog-foot">
+      <button class="btn-plain" id="logExport" style="margin-right:auto">导出抽奖记录</button>
+      <button class="btn-primary" id="adjClose">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 弹窗：重置确认 ===== -->
+<div class="mask" id="resetMask">
+  <div class="dialog" style="width:min(400px,92vw)">
+    <h3>重置抽奖</h3>
+    <p class="warn">将清空所有奖项的中奖记录，参与名单、奖项设置和部门上限保留。确定要继续吗？</p>
+    <div class="dialog-foot">
+      <button class="btn-plain" id="resetCancel">取消</button>
+      <button class="btn-primary" id="resetOk">确定重置</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var COLORS = ['#f7d17a','#e8b64d','#fff3cf','#e3392c','#ff8a6a','#ffe9a8'];
+
+  var STATE_VERSION = 3;
+  var OLD_DEFAULT_TITLE = '2026年模塑年终晚宴 · 幸运抽奖';
+  var DEFAULT_TITLE = '幸运抽奖';
+  var DEFAULT_DRAW_SEC = 30;
+  var MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+
+  // 默认参与人员：来自《抽奖人员名单.xlsx》（60 人，字段顺序：部门 / 工号 / 姓名）
+  var DEFAULT_ROSTER = [
+    ["销售", "20138456", "肖战"],
+    ["人力资源", "20472913", "王一博"],
+    ["财务", "20615872", "易烊千玺"],
+    ["采购", "20384619", "王俊凯"],
+    ["销售", "20729348", "王源"],
+    ["人力资源", "20256184", "蔡徐坤"],
+    ["财务", "20583721", "迪丽热巴"],
+    ["采购", "20816495", "杨幂"],
+    ["销售", "20347926", "赵丽颖"],
+    ["人力资源", "20692513", "刘亦菲"],
+    ["财务", "20418367", "张艺兴"],
+    ["采购", "20754682", "鹿晗"],
+    ["销售", "20293815", "吴亦凡"],
+    ["人力资源", "20567149", "黄子韬"],
+    ["财务", "20841273", "李现"],
+    ["采购", "20376528", "杨紫"],
+    ["销售", "20629481", "邓超"],
+    ["人力资源", "20451836", "孙俪"],
+    ["财务", "20782964", "胡歌"],
+    ["采购", "20237659", "刘诗诗"],
+    ["销售", "20594317", "唐嫣"],
+    ["人力资源", "20862734", "罗晋"],
+    ["财务", "20315892", "陈伟霆"],
+    ["采购", "20648275", "赵又廷"],
+    ["销售", "20473618", "高圆圆"],
+    ["人力资源", "20719543", "彭于晏"],
+    ["财务", "20286439", "白百何"],
+    ["采购", "20531876", "井柏然"],
+    ["销售", "20875124", "倪妮"],
+    ["人力资源", "20362985", "陈坤"],
+    ["财务", "20617452", "周迅"],
+    ["采购", "20428591", "黄渤"],
+    ["销售", "20763814", "徐峥"],
+    ["人力资源", "20291736", "王宝强"],
+    ["财务", "20546283", "沈腾"],
+    ["采购", "20839417", "马丽"],
+    ["销售", "20357168", "贾玲"],
+    ["人力资源", "20682945", "张小斐"],
+    ["财务", "20415372", "雷佳音"],
+    ["采购", "20748629", "殷桃"],
+    ["销售", "20274583", "宋佳"],
+    ["人力资源", "20591836", "靳东"],
+    ["财务", "20826374", "王凯"],
+    ["采购", "20348215", "胡一天"],
+    ["销售", "20673591", "沈月"],
+    ["人力资源", "20461928", "张新成"],
+    ["财务", "20715284", "谭松韵"],
+    ["采购", "20289347", "任嘉伦"],
+    ["销售", "20537612", "白鹿"],
+    ["人力资源", "20854173", "许凯"],
+    ["财务", "20396428", "吴磊"],
+    ["采购", "20621875", "关晓彤"],
+    ["销售", "20483719", "宋威龙"],
+    ["人力资源", "20756143", "鞠婧祎"],
+    ["财务", "20267438", "张彬彬"],
+    ["采购", "20514926", "景甜"],
+    ["销售", "20837564", "成毅"],
+    ["人力资源", "20372851", "袁冰妍"],
+    ["财务", "20648327", "王鹤棣"],
+    ["采购", "20495168", "虞书欣"]
+  ];
+
+  var DEFAULT_PRIZES = [
+    {label:'三等奖', count:10, batch:5},
+    {label:'二等奖', count:6, batch:3},
+    {label:'一等奖', count:4, batch:2}
+  ];
+
+  // 各部门中奖上限：沿用原默认规则（约参评人数的一半，向上取整），每部门 15 人 → 8 人
+  var DEFAULT_DEPT_LIMITS = {
+    '销售': 8,
+    '人力资源': 8,
+    '财务': 8,
+    '采购': 8
+  };
+
+  var DEFAULT_DEPT_ORDER = [];
+  DEFAULT_ROSTER.forEach(function(r){
+    if(DEFAULT_DEPT_ORDER.indexOf(r[0]) < 0) DEFAULT_DEPT_ORDER.push(r[0]);
+  });
+
+  var REVEAL_GAP = 500;   // 多人中奖时逐个揭晓的间隔（毫秒）
+  var DB_NAME = 'annual_lottery_db';
+  var DB_STORE = 'kv';
+  var DB_KEY = 'state';
+  var LS_KEY = 'annual_lottery_state_v1';
+
+  function buildDefaultParticipants(){
+    return buildParticipants(DEFAULT_ROSTER.map(function(r){
+      return {dept: r[0], empNo: r[1], name: r[2]};
+    }));
+  }
+
+  function makePrizeId(){
+    return 'pz_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function buildDefaultPrizes(){
+    return DEFAULT_PRIZES.map(function(p){
+      return {id: makePrizeId(), label: p.label, count: p.count, batch: p.batch, winners: []};
+    });
+  }
+
+  function buildDefaultDeptLimits(){
+    var out = {};
+    Object.keys(DEFAULT_DEPT_LIMITS).forEach(function(d){ out[d] = DEFAULT_DEPT_LIMITS[d]; });
+    return out;
+  }
+
+  function normalizeDuration(v){
+    var n = parseInt(v, 10);
+    if(!isFinite(n)) return DEFAULT_DRAW_SEC;
+    return Math.max(1, Math.min(600, n));
+  }
+
+  function cleanSound(x){
+    if(!x || typeof x !== 'object' || typeof x.dataUrl !== 'string') return null;
+    // 10 MB 音频经 Base64 编码后约 13.3 MB，这里留出余量并拒绝异常内容
+    if(!/^data:/.test(x.dataUrl) || x.dataUrl.length > 15 * 1024 * 1024) return null;
+    return {
+      name: String(x.name || '自定义音效').slice(0, 120),
+      type: String(x.type || '').slice(0, 100),
+      dataUrl: x.dataUrl
+    };
+  }
+
+  function cloneSound(x){
+    return x ? {name: x.name, type: x.type || '', dataUrl: x.dataUrl} : null;
+  }
+
+  function cloneSounds(x){
+    x = x || {};
+    return {roll: cloneSound(x.roll), reveal: cloneSound(x.reveal)};
+  }
+
+  var state = {
+    schemaVersion: STATE_VERSION,
+    title: DEFAULT_TITLE,
+    drawDurationSec: DEFAULT_DRAW_SEC,
+    sounds: {roll: null, reveal: null}, // 自定义音效：{name, type, dataUrl}；null 表示使用内置音效
+    participants: buildDefaultParticipants(),
+    prizes: buildDefaultPrizes(),
+    deptLimits: buildDefaultDeptLimits(), // { 部门名: 最大中奖人数 }，未设置 = 不限
+    deptOrder: DEFAULT_DEPT_ORDER.slice(), // 设置页部门显示顺序（不随抽奖位置随机重排而改变）
+    active: 0,
+    lastRound: [],          // 本轮已揭晓的中奖者 uid（高亮）
+    pendingRound: [],       // 本轮尚未揭晓的中奖者 uid
+    revealing: false,
+    noRepeat: true,
+    muted: false,
+    rolling: false,
+    drawLog: []             // 抽奖 / 手动调整记录：{t,type,prize,count,pool,seed,winners,note}
+  };
+
+  function $(id){ return document.getElementById(id); }
+
+  var els = {
+    title: $('pageTitle'),
+    tabs: $('tabs'),
+    grid: $('grid'),
+    curPrize: $('curPrize'),
+    roundInfo: $('roundInfo'),
+    prizeProgress: $('prizeProgress'),
+    poolCount: $('poolCount'),
+    wonCount: $('wonCount'),
+    drawBtn: $('drawBtn'),
+    soundBtn: $('soundBtn'),
+    winners: $('winners'),
+    toast: $('toast'),
+    resultMask: $('resultMask'),
+    resultPrize: $('resultPrize'),
+    resultNames: $('resultNames'),
+    resultNote: $('resultNote'),
+    resultFair: $('resultFair'),
+    setMask: $('setMask'),
+    setTitle: $('setTitle'),
+    setDuration: $('setDuration'),
+    setNoRepeat: $('setNoRepeat'),
+    soundRollFile: $('soundRollFile'),
+    soundRevealFile: $('soundRevealFile'),
+    soundRollInput: $('soundRollInput'),
+    soundRevealInput: $('soundRevealInput'),
+    soundRollClear: $('soundRollClear'),
+    soundRevealClear: $('soundRevealClear'),
+    nameTotal: $('nameTotal'),
+    deptTotal: $('deptTotal'),
+    fileInput: $('fileInput'),
+    importMsg: $('importMsg'),
+    importPreview: $('importPreview'),
+    prizeEditor: $('prizeEditor'),
+    deptEditor: $('deptEditor'),
+    adjMask: $('adjMask'),
+    adjSearch: $('adjSearch'),
+    adjFilter: $('adjFilter'),
+    adjCount: $('adjCount'),
+    adjDept: $('adjDept'),
+    adjList: $('adjList'),
+    resetMask: $('resetMask')
+  };
+
+  var cells = [];          // 与 participants 同序的 DOM 节点
+  var cellByUid = {};      // uid -> DOM 节点
+  var byUid = {};          // uid -> participant
+  var rollTimer = null;
+  var stopTimer = null;
+  var rollEndsAt = 0;
+  var lastCountdownSec = -1;
+  var pendingCount = 1;
+  var highlightTimers = [];
+  var revealSeq = 0;
+  var toastTimer = null;
+
+  function clearHighlightTimers(){
+    highlightTimers.forEach(function(t){ clearTimeout(t); });
+    highlightTimers = [];
+    revealSeq++;
+    state.revealing = false;
+    state.pendingRound = [];
+    els.drawBtn.disabled = false;
+    if(rollSound) rollSound.stop();
+    if(typeof stopRevealSound === 'function') stopRevealSound();
+    if(typeof stopPreviewAudio === 'function') stopPreviewAudio();
+    if(els.resultMask) els.resultMask.classList.remove('show');
+  }
+
+  /* ---------- 工具 ---------- */
+  function rebuildPeopleMap(){
+    byUid = {};
+    for(var i = 0; i < state.participants.length; i++){
+      byUid[state.participants[i].uid] = state.participants[i];
+    }
+  }
+
+  function personLabel(p){
+    if(!p) return '';
+    return [p.dept, p.empNo].filter(Boolean).join(' · ');
+  }
+
+  // 超过 4 个字的姓名按字数缩小字号，确保完整显示不被省略号截断
+  function nameScale(name){
+    var len = Array.from(String(name || '')).length;
+    return len > 4 ? Math.max(0.5, 3.6 / len) : 1;
+  }
+  function applyNameScale(el, name){
+    var sc = nameScale(name);
+    if(sc < 1){
+      el.classList.add('long-name');
+      el.style.setProperty('--name-scale', sc.toFixed(3));
+    }
+    return el;
+  }
+
+  /* ---------- 随机数：加密级随机源 + 无偏采样 + 可复盘随机种子 ---------- */
+  // 一轮抽奖的随机种子（64 位，来自浏览器加密级随机源 crypto.getRandomValues）
+  function randomSeedHex(){
+    var b = new Uint8Array(8);
+    if(window.crypto && window.crypto.getRandomValues){
+      window.crypto.getRandomValues(b);
+    }else{
+      for(var i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
+    }
+    var s = '';
+    for(var j = 0; j < b.length; j++) s += ('0' + b[j].toString(16)).slice(-2);
+    return s.toUpperCase();
+  }
+
+  function formatSeed(seed){
+    return String(seed || '').replace(/(.{4})(?=.)/g, '$1-');
+  }
+
+  // 由种子构造确定性伪随机数发生器（xmur3 扩展种子 → sfc32，128 位状态，统计质量高）
+  // 同一「候选池 + 种子 + 算法」必然得到同一结果，可用于事后复盘核对
+  function makeRng(seedHex){
+    function xmur3(str){
+      var h = 1779033703 ^ str.length;
+      for(var i = 0; i < str.length; i++){
+        h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+        h = (h << 13) | (h >>> 19);
+      }
+      return function(){
+        h = Math.imul(h ^ (h >>> 16), 2246822507);
+        h = Math.imul(h ^ (h >>> 13), 3266489909);
+        return (h ^= h >>> 16) >>> 0;
+      };
+    }
+    var next = xmur3(String(seedHex));
+    var a = next(), b = next(), c = next(), d = next();
+    return function(){
+      a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
+      var t = (a + b) | 0;
+      a = b ^ (b >>> 9);
+      b = (c + (c << 3)) | 0;
+      c = (c << 21) | (c >>> 11);
+      d = (d + 1) | 0;
+      t = (t + d) | 0;
+      c = (c + t) | 0;
+      return t >>> 0;
+    };
+  }
+
+  // [0, n) 均匀整数：拒绝采样，消除取模偏差（每个值概率严格相等）
+  function randBelow(rng, n){
+    if(n <= 1) return 0;
+    var limit = Math.floor(4294967296 / n) * n;
+    var x = rng();
+    var guard = 0;
+    while(x >= limit && guard++ < 1000) x = rng();
+    return x % n;
+  }
+
+  // 直接取加密级随机整数（用于摇号闪烁等展示，不参与中奖结果计算）
+  function cryptoRandBelow(n){
+    if(n <= 1) return 0;
+    if(window.crypto && window.crypto.getRandomValues){
+      var limit = Math.floor(4294967296 / n) * n;
+      var buf = new Uint32Array(1);
+      var x;
+      do {
+        window.crypto.getRandomValues(buf);
+        x = buf[0];
+      } while(x >= limit);
+      return x % n;
+    }
+    return Math.floor(Math.random() * n);
+  }
+
+  function deptLimitOf(dept){
+    var v = state.deptLimits[dept];
+    return (v > 0) ? v : 0;
+  }
+
+  // 所有已中奖者（含本轮待揭晓/已揭晓）
+  function allDrawnUids(){
+    var set = {};
+    state.prizes.forEach(function(p){
+      p.winners.forEach(function(u){ set[u] = true; });
+    });
+    return set;
+  }
+
+  // 已揭晓的中奖者（不含本轮尚未亮出的中奖者），仅用于界面统计显示
+  function revealedDrawnUids(){
+    var pend = {};
+    state.pendingRound.forEach(function(u){ pend[u] = true; });
+    var set = {};
+    state.prizes.forEach(function(p){
+      p.winners.forEach(function(u){ if(!pend[u]) set[u] = true; });
+    });
+    return set;
+  }
+
+  // 按给定“已中奖集合”计算当前可抽候选（去重 + 部门上限）
+  // 部门剩余名额有限时，该部门最多只放入“剩余名额”个人，保证候选数 = 实际可抽出人数
+  function eligiblePoolIndexes(shownSet){
+    var drawn = shownSet || allDrawnUids();
+    var deptWon = {};
+    var i, p;
+    for(i = 0; i < state.participants.length; i++){
+      p = state.participants[i];
+      if(drawn[p.uid]) deptWon[p.dept] = (deptWon[p.dept] || 0) + 1;
+    }
+    var deptQuota = {};
+    var out = [];
+    for(i = 0; i < state.participants.length; i++){
+      p = state.participants[i];
+      if(state.noRepeat && drawn[p.uid]) continue;
+      var lim = deptLimitOf(p.dept);
+      if(lim > 0){
+        if(deptQuota[p.dept] === undefined) deptQuota[p.dept] = Math.max(0, lim - (deptWon[p.dept] || 0));
+        if(deptQuota[p.dept] <= 0) continue;
+        deptQuota[p.dept]--;
+      }
+      out.push(i);
+    }
+    return out;
+  }
+
+  function poolIndexes(){ return eligiblePoolIndexes(allDrawnUids()); }
+
+  // ★改动1：仅用于摇号闪烁动画 —— 所有还没中奖的人，不受部门上限约束
+  function displayPoolIndexes(){
+    var drawn = allDrawnUids();
+    var out = [];
+    for(var i = 0; i < state.participants.length; i++){
+      var p = state.participants[i];
+      if(state.noRepeat && drawn[p.uid]) continue;
+      out.push(i);
+    }
+    return out;
+  }
+
+  // 点击「开始抽奖」时调用：只打乱尚未中奖人员所占的位置，已中奖人员保持原位
+  function shuffleUnwinnersInPlace(){
+    var drawn = allDrawnUids();
+    var slots = [], people = [];
+    for(var i = 0; i < state.participants.length; i++){
+      if(!drawn[state.participants[i].uid]){
+        slots.push(i);
+        people.push(state.participants[i]);
+      }
+    }
+    if(people.length < 2) return false;
+    // Fisher–Yates 均匀洗牌，使用浏览器加密级随机源
+    for(var k = people.length - 1; k > 0; k--){
+      var j = cryptoRandBelow(k + 1);
+      var tmp = people[k]; people[k] = people[j]; people[j] = tmp;
+    }
+    for(var s = 0; s < slots.length; s++) state.participants[slots[s]] = people[s];
+    return true;
+  }
+
+  // 一次性抽出 count 人：
+  // 加密级随机种子 → 确定性 PRNG → 对“全部符合资格者”做 Fisher–Yates 均匀洗牌 → 按洗牌顺序取人
+  // 每个人在候选池中被排到任意位置的概率完全相同；遇到部门名额用尽则跳过，保证同批次也不突破部门上限
+  function pickCandidates(count){
+    var seed = randomSeedHex();
+    var rng = makeRng(seed);
+    var drawn = allDrawnUids();
+    var deptCount = {};
+    var i, p;
+    for(i = 0; i < state.participants.length; i++){
+      p = state.participants[i];
+      if(drawn[p.uid]) deptCount[p.dept] = (deptCount[p.dept] || 0) + 1;
+    }
+    // 候选池：未中奖（不重复模式）且所在部门仍有剩余名额的所有人
+    var pool = [];
+    for(i = 0; i < state.participants.length; i++){
+      p = state.participants[i];
+      if(state.noRepeat && drawn[p.uid]) continue;
+      var lim = deptLimitOf(p.dept);
+      if(lim > 0 && (deptCount[p.dept] || 0) >= lim) continue;
+      pool.push(i);
+    }
+    var poolSize = pool.length;
+    // Fisher–Yates 洗牌（无偏）
+    for(var s = pool.length - 1; s > 0; s--){
+      var j = randBelow(rng, s + 1);
+      var tmp = pool[s]; pool[s] = pool[j]; pool[j] = tmp;
+    }
+    var picked = [], pickedDept = {};
+    for(var k = 0; k < pool.length && picked.length < count; k++){
+      var idx = pool[k];
+      var person = state.participants[idx];
+      var lim2 = deptLimitOf(person.dept);
+      if(lim2 > 0 && (deptCount[person.dept] || 0) + (pickedDept[person.dept] || 0) >= lim2) continue;
+      picked.push(idx);
+      pickedDept[person.dept] = (pickedDept[person.dept] || 0) + 1;
+    }
+    return {picked: picked, seed: seed, poolSize: poolSize};
+  }
+
+  function addLog(entry){
+    if(!Array.isArray(state.drawLog)) state.drawLog = [];
+    state.drawLog.push(entry);
+    if(state.drawLog.length > 1000) state.drawLog.splice(0, state.drawLog.length - 1000);
+  }
+
+  function sanitizeLastRound(){
+    var cur = state.prizes[state.active];
+    if(!cur){ state.lastRound = []; return; }
+    state.lastRound = state.lastRound.filter(function(u, i, a){
+      return cur.winners.indexOf(u) >= 0 && a.indexOf(u) === i && state.pendingRound.indexOf(u) < 0;
+    });
+  }
+
+  function toast(msg){
+    els.toast.textContent = msg;
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ els.toast.classList.remove('show'); }, 3200);
+  }
+
+  /* ---------- 音效 ---------- */
+  var audioCtx = null;
+  function ensureAudio(){
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return null;
+      audioCtx = audioCtx || new AC();
+      if(audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
+      return audioCtx;
+    }catch(e){ return null; }
+  }
+
+  function ding(force){
+    if(state.muted && !force) return;
+    try{
+      if(!ensureAudio()) return;
+      var t = audioCtx.currentTime;
+      [880, 1320].forEach(function(f, i){
+        var o = audioCtx.createOscillator();
+        var g = audioCtx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        var s = t + i * 0.07;
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.linearRampToValueAtTime(0.16, s + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + 0.75);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(s); o.stop(s + 0.8);
+      });
+    }catch(e){}
+  }
+
+  var previewAudio = null;
+  var revealAudio = null;
+  var revealToken = 0;
+
+  function stopPreviewAudio(){
+    if(previewAudio){
+      try{ previewAudio.pause(); previewAudio.currentTime = 0; }catch(e){}
+      previewAudio = null;
+    }
+  }
+
+  function stopRevealSound(){
+    revealToken++;
+    if(revealAudio){
+      try{ revealAudio.pause(); revealAudio.currentTime = 0; }catch(e){}
+      revealAudio = null;
+    }
+  }
+
+  // 开奖时优先播放上传的开奖音效；返回 false 表示应使用内置提示音
+  function playRevealSound(onFail){
+    var src = state.sounds && state.sounds.reveal;
+    if(state.muted || !src || !src.dataUrl) return false;
+    stopRevealSound();
+    var myToken = revealToken;
+    try{
+      revealAudio = new Audio(src.dataUrl);
+      var pr = revealAudio.play();
+      if(pr && typeof pr.catch === 'function'){
+        pr.catch(function(){
+          if(myToken !== revealToken) return;
+          revealAudio = null;
+          if(onFail) onFail();
+        });
+      }
+      return true;
+    }catch(e){
+      revealAudio = null;
+      return false;
+    }
+  }
+
+  // 摇号阶段：默认持续“哒哒”声；上传自定义音效后循环播放上传的音频
+  var rollSound = (function(){
+    var timer = null;
+    var step = 0;
+    var audio = null;
+    var token = 0;
+    function tickSound(force){
+      if(state.muted && !force) return;
+      try{
+        if(!audioCtx) return;
+        var t = audioCtx.currentTime;
+        var o = audioCtx.createOscillator();
+        var g = audioCtx.createGain();
+        o.type = 'triangle';
+        var base = 600 + (step % 4) * 75;
+        o.frequency.setValueAtTime(base, t);
+        o.frequency.exponentialRampToValueAtTime(base * 1.3, t + 0.035);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.06, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t); o.stop(t + 0.08);
+        step++;
+      }catch(e){}
+    }
+    function startSynth(){
+      if(timer) return;
+      ensureAudio();
+      step = 0;
+      tickSound();
+      timer = setInterval(function(){ tickSound(); }, 90);
+    }
+    return {
+      start: function(){
+        this.stop();
+        ensureAudio();
+        if(!state.muted){
+          var src = state.sounds && state.sounds.roll;
+          if(src && src.dataUrl){
+            var myToken = token;
+            try{
+              audio = new Audio(src.dataUrl);
+              audio.loop = true;
+              var pr = audio.play();
+              if(pr && typeof pr.catch === 'function'){
+                pr.catch(function(){
+                  if(myToken !== token) return;
+                  try{ if(audio){ audio.pause(); audio.currentTime = 0; } }catch(e){}
+                  audio = null;
+                  startSynth();
+                });
+              }
+              return;
+            }catch(e){ audio = null; }
+          }
+        }
+        startSynth();
+      },
+      stop: function(){
+        token++;
+        if(timer){ clearInterval(timer); timer = null; }
+        if(audio){
+          try{ audio.pause(); audio.currentTime = 0; }catch(e){}
+          audio = null;
+        }
+      },
+      preview: function(){
+        this.stop();
+        ensureAudio();
+        step = 0;
+        tickSound(true);
+        var left = 6;
+        timer = setInterval(function(){
+          tickSound(true);
+          left--;
+          if(left <= 0){ clearInterval(timer); timer = null; }
+        }, 100);
+      }
+    };
+  })();
+
+  // 设置弹窗内的试听（使用 draftSounds，不影响已保存的音效）
+  function previewDraftSound(kind){
+    stopPreviewAudio();
+    rollSound.stop();
+    stopRevealSound();
+    var src = draftSounds && draftSounds[kind];
+    if(src && src.dataUrl){
+      try{
+        var a = new Audio(src.dataUrl);
+        previewAudio = a;
+        var pr = a.play();
+        if(pr && typeof pr.catch === 'function'){
+          pr.catch(function(){
+            if(previewAudio === a) previewAudio = null;
+            toast('该音频无法播放，请转换为 MP3 或 WAV 后重新上传');
+          });
+        }
+      }catch(e){
+        toast('该音频无法播放，请转换为 MP3 或 WAV 后重新上传');
+      }
+      return;
+    }
+    if(kind === 'roll') rollSound.preview();
+    else ding(true);
+  }
+
+  /* ---------- 礼花 ---------- */
+  var fx = $('fx');
+  var fxc = fx.getContext('2d');
+  var parts = [];
+  var rafId = null;
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+
+  function sizeFx(){
+    fx.width = Math.floor(window.innerWidth * dpr);
+    fx.height = Math.floor(window.innerHeight * dpr);
+    fx.style.width = window.innerWidth + 'px';
+    fx.style.height = window.innerHeight + 'px';
+    fxc.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  sizeFx();
+  window.addEventListener('resize', function(){ sizeFx(); scheduleGridLayout(); });
+  document.addEventListener('fullscreenchange', scheduleGridLayout);
+
+  function burst(x, y, n){
+    n = n || 90;
+    for(var i = 0; i < n; i++){
+      var a = Math.random() * Math.PI * 2;
+      var sp = 2 + Math.random() * 9;
+      parts.push({
+        x: x, y: y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 5,
+        g: 0.16 + Math.random() * 0.12,
+        rot: Math.random() * 6.28,
+        vr: (Math.random() - 0.5) * 0.35,
+        w: 4 + Math.random() * 5,
+        h: 8 + Math.random() * 8,
+        life: 1,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)]
+      });
+    }
+    if(parts.length > 1200) parts = parts.slice(parts.length - 1200);
+    if(!rafId) rafId = requestAnimationFrame(loop);
+  }
+
+  function loop(){
+    fxc.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    var next = [];
+    for(var i = 0; i < parts.length; i++){
+      var p = parts[i];
+      p.vy += p.g;
+      p.vx *= 0.995;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vr;
+      p.life -= 0.0038;
+      if(p.life > 0 && p.y < window.innerHeight + 80){
+        next.push(p);
+        fxc.save();
+        fxc.globalAlpha = Math.max(0, p.life);
+        fxc.translate(p.x, p.y);
+        fxc.rotate(p.rot);
+        fxc.fillStyle = p.color;
+        fxc.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        fxc.restore();
+      }
+    }
+    parts = next;
+    if(parts.length){ rafId = requestAnimationFrame(loop); }
+    else { rafId = null; fxc.clearRect(0, 0, window.innerWidth, window.innerHeight); }
+  }
+
+  /* ---------- 持久化：IndexedDB（主）+ localStorage（同步镜像兜底） ---------- */
+  var dbPromise = null;
+  var saveTimer = null;
+
+  function idbOpen(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise(function(resolve, reject){
+      if(!('indexedDB' in window)){ reject(new Error('no indexedDB')); return; }
+      var req;
+      try{ req = indexedDB.open(DB_NAME, 1); }catch(e){ reject(e); return; }
+      req.onupgradeneeded = function(){
+        var db = req.result;
+        if(!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+      };
+      req.onsuccess = function(){
+        var db = req.result;
+        db.onversionchange = function(){ try{ db.close(); }catch(e){} dbPromise = null; };
+        db.onclose = function(){ dbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = function(){ reject(req.error || new Error('indexedDB open error')); };
+      req.onblocked = function(){ reject(new Error('indexedDB blocked')); };
+    });
+    dbPromise.catch(function(){ dbPromise = null; });
+    return dbPromise;
+  }
+
+  function idbGet(){
+    return idbOpen().then(function(db){
+      return new Promise(function(resolve, reject){
+        try{
+          var tx = db.transaction(DB_STORE, 'readonly');
+          var rq = tx.objectStore(DB_STORE).get(DB_KEY);
+          rq.onsuccess = function(){ resolve(rq.result || null); };
+          rq.onerror = function(){ reject(rq.error); };
+        }catch(e){ reject(e); }
+      });
+    });
+  }
+
+  function idbPut(data){
+    return idbOpen().then(function(db){
+      return new Promise(function(resolve, reject){
+        try{
+          var tx = db.transaction(DB_STORE, 'readwrite');
+          tx.objectStore(DB_STORE).put(data, DB_KEY);
+          tx.oncomplete = function(){ resolve(); };
+          tx.onerror = function(){ reject(tx.error); };
+          tx.onabort = function(){ reject(tx.error || new Error('idb abort')); };
+        }catch(e){ reject(e); }
+      });
+    });
+  }
+
+  function snapshot(){
+    return {
+      v: 3,
+      schemaVersion: STATE_VERSION,
+      title: state.title,
+      drawDurationSec: state.drawDurationSec,
+      sounds: cloneSounds(state.sounds),
+      participants: state.participants,
+      prizes: state.prizes,
+      deptLimits: state.deptLimits,
+      deptOrder: state.deptOrder.slice(),
+      active: state.active,
+      lastRound: state.lastRound,
+      noRepeat: state.noRepeat,
+      muted: state.muted,
+      drawLog: Array.isArray(state.drawLog) ? state.drawLog.slice(-1000) : [],
+      updatedAt: Date.now()
+    };
+  }
+
+  function writeNow(){
+    var data = snapshot();
+    // localStorage 同步镜像：防抖窗口内误刷新也能保住数据
+    // 自定义音效较大时 localStorage 可能超限，此时忽略异常，完整数据仍由 IndexedDB 保存
+    try{ localStorage.setItem(LS_KEY, JSON.stringify(data)); }catch(e){}
+    if(!('indexedDB' in window)) return;
+    idbPut(data).catch(function(){ /* 写入失败时仍有 localStorage 兜底 */ });
+  }
+
+  function persist(){
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(writeNow, 60);
+  }
+
+  function flushSave(){
+    clearTimeout(saveTimer);
+    writeNow();
+  }
+
+  function loadState(){
+    var ls = null;
+    try{
+      var raw = localStorage.getItem(LS_KEY);
+      if(raw) ls = JSON.parse(raw);
+    }catch(e){ ls = null; }
+    if(!('indexedDB' in window)) return Promise.resolve(ls);
+    return idbGet().then(function(idbData){
+      if(idbData && ls && (ls.updatedAt || 0) > (idbData.updatedAt || 0)) return ls;
+      return idbData || ls;
+    }).catch(function(){ return ls; });
+  }
+
+  // 旧版内置示例名单（74 人，uid 为 S001…）升级后直接切换到新版默认配置
+  function isLegacyDemoState(s){
+    if(s.isSample === true) return true;
+    if(s.isSample === false) return false;
+    if(!Array.isArray(s.participants) || !s.participants.length) return false;
+    for(var i = 0; i < s.participants.length; i++){
+      if(!s.participants[i] || !/^S\d{3}$/.test(String(s.participants[i].uid || ''))) return false;
+    }
+    return true;
+  }
+
+  // 识别 v2 内置的旧 61 人名单缓存（新名单已由《抽奖人员名单.xlsx》替换）
+  function isOldBuiltinRoster(list){
+    return Array.isArray(list) && list.length === 61 &&
+      String(list[0] && list[0].uid || '') === 'E_19069251' &&
+      String(list[60] && list[60].uid || '') === 'E_19792477';
+  }
+  function isStaleBuiltinState(s){
+    if((parseInt(s.schemaVersion, 10) || 1) >= 3) return false;
+    if(!isOldBuiltinRoster(s.participants)) return false;
+    var hasWinners = Array.isArray(s.prizes) && s.prizes.some(function(p){ return p && Array.isArray(p.winners) && p.winners.length; });
+    return !hasWinners && !Array.isArray(s.drawLog);
+  }
+
+  function restoreState(s){
+    if(!s || typeof s !== 'object') return false;
+    if((parseInt(s.schemaVersion, 10) || 1) < 2 && isLegacyDemoState(s)) return false;
+    if(isStaleBuiltinState(s)) return false;
+    var ok = false;
+    if(Array.isArray(s.participants)){
+      var list = [];
+      s.participants.forEach(function(p, i){
+        if(!p || !p.name) return;
+        list.push({
+          uid: String(p.uid || ('R_' + i)),
+          dept: String(p.dept || '未分部门'),
+          empNo: String(p.empNo || ''),
+          name: String(p.name)
+        });
+      });
+      state.participants = list;
+      ok = true;
+    }
+    if(Array.isArray(s.prizes) && s.prizes.length){
+      var valid = {};
+      state.participants.forEach(function(p){ valid[p.uid] = true; });
+      state.prizes = s.prizes.map(function(p, i){
+        var count = Math.max(1, Math.min(500, parseInt(p.count, 10) || 1));
+        var batch = Math.max(1, Math.min(count, parseInt(p.batch, 10) || 1));
+        var winners = [];
+        if(Array.isArray(p.winners)){
+          p.winners.forEach(function(u){
+            if(valid[u] && winners.indexOf(u) < 0) winners.push(String(u));
+          });
+        }
+        return {
+          id: String(p.id || makePrizeId()),
+          label: String(p.label || ('奖项' + (i + 1))),
+          count: count,
+          batch: batch,
+          winners: winners
+        };
+      });
+      ok = true;
+    }
+    state.deptLimits = {};
+    if(s.deptLimits && typeof s.deptLimits === 'object'){
+      Object.keys(s.deptLimits).forEach(function(d){
+        var v = parseInt(s.deptLimits[d], 10);
+        if(v > 0) state.deptLimits[d] = Math.min(9999, v);
+      });
+    }
+    state.deptOrder = [];
+    if(Array.isArray(s.deptOrder)){
+      s.deptOrder.forEach(function(d){
+        d = String(d || '');
+        if(d && state.deptOrder.indexOf(d) < 0) state.deptOrder.push(d);
+      });
+    }
+    state.participants.forEach(function(p){
+      if(state.deptOrder.indexOf(p.dept) < 0) state.deptOrder.push(p.dept);
+    });
+    if(typeof s.title === 'string' && s.title.trim()){
+      var savedTitle = s.title.trim();
+      state.title = savedTitle === OLD_DEFAULT_TITLE ? DEFAULT_TITLE : savedTitle;
+    }
+    state.drawDurationSec = normalizeDuration(s.drawDurationSec);
+    state.sounds = cloneSounds(s.sounds);
+    state.noRepeat = s.noRepeat !== false;
+    state.muted = !!s.muted;
+    state.active = Math.max(0, Math.min(state.prizes.length - 1, parseInt(s.active, 10) || 0));
+    var cur = state.prizes[state.active];
+    state.lastRound = [];
+    if(cur && Array.isArray(s.lastRound)){
+      s.lastRound.forEach(function(u){
+        if(cur.winners.indexOf(u) >= 0 && state.lastRound.indexOf(u) < 0) state.lastRound.push(String(u));
+      });
+    }
+    state.pendingRound = [];
+    state.revealing = false;
+    state.rolling = false;
+    state.drawLog = [];
+    if(Array.isArray(s.drawLog)){
+      s.drawLog.forEach(function(e){
+        if(!e || typeof e !== 'object') return;
+        state.drawLog.push({
+          t: parseInt(e.t, 10) || Date.now(),
+          type: e.type === 'manual' ? 'manual' : 'draw',
+          prize: String(e.prize || ''),
+          count: parseInt(e.count, 10) || 0,
+          pool: parseInt(e.pool, 10) || 0,
+          seed: String(e.seed || ''),
+          winners: Array.isArray(e.winners) ? e.winners.map(String) : [],
+          note: String(e.note || '')
+        });
+      });
+      if(state.drawLog.length > 1000) state.drawLog = state.drawLog.slice(-1000);
+    }
+    state.schemaVersion = STATE_VERSION;
+    return ok;
+  }
+
+  /* ---------- 渲染 ---------- */
+  function renderTabs(){
+    els.tabs.innerHTML = '';
+    state.prizes.forEach(function(p, i){
+      var b = document.createElement('button');
+      b.className = 'tab' + (i === state.active ? ' active' : '') + (p.winners.length >= p.count ? ' done' : '');
+      var t = document.createElement('span');
+      t.textContent = p.label;
+      var n = document.createElement('span');
+      n.className = 'num';
+      n.textContent = p.winners.length + '/' + p.count + ' 名';
+      b.appendChild(t); b.appendChild(n);
+      b.addEventListener('click', function(){
+        if(state.rolling || state.revealing) return;
+        if(state.active === i) return;
+        clearHighlightTimers();
+        state.active = i;
+        state.lastRound = [];
+        render();
+        persist();
+      });
+      els.tabs.appendChild(b);
+    });
+  }
+
+  /* ---------- 人员网格自适应铺满 ---------- */
+  var gridRaf = 0;
+  function scheduleGridLayout(){
+    if(gridRaf) return;
+    gridRaf = requestAnimationFrame(function(){
+      gridRaf = 0;
+      syncGridLayout();
+    });
+  }
+
+  var measureCtx = null;
+  function fitCellNames(){
+    if(!measureCtx){
+      var cv = document.createElement('canvas');
+      measureCtx = cv.getContext ? cv.getContext('2d') : null;
+    }
+    for(var i = 0; i < cells.length; i++){
+      var el = cells[i], p = state.participants[i];
+      if(!p) continue;
+      var name = String(p.name || '');
+      var cs = window.getComputedStyle(el);
+      var baseFs = parseFloat(cs.fontSize) || 16;
+      var innerW = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 2;
+      var scale = 1;
+      if(innerW > 0){
+        var textW;
+        if(measureCtx){
+          measureCtx.font = (cs.fontWeight || '400') + ' ' + (cs.fontSize || '16px') + ' ' + (cs.fontFamily || 'sans-serif');
+          textW = measureCtx.measureText(name).width;
+        }else{
+          textW = Array.from(name).length * baseFs * 1.04;
+        }
+        if(textW > innerW) scale = Math.max(0.45, (innerW * 0.94) / textW);
+      }
+      if(scale < 0.995){
+        el.classList.add('long-name');
+        el.style.setProperty('--name-scale', scale.toFixed(3));
+      }else{
+        el.classList.remove('long-name');
+        el.style.removeProperty('--name-scale');
+      }
+    }
+  }
+
+  function syncGridLayout(){
+    var grid = els.grid;
+    var n = state.participants.length;
+    if(!n) return;
+    var cs = window.getComputedStyle(grid);
+    var padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    var padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    var W = grid.clientWidth - padX;
+    var H = grid.clientHeight - padY;
+    if(W <= 0 || H <= 0) return;
+
+    var gap = W < 700 ? 6 : 9;
+    var MIN_W = W < 700 ? 56 : 64;   // 可读的最小单元格宽度
+    var MIN_H = 34;                  // 可读的最小单元格高度
+
+    // 在“不滚动即可完整铺满舞台”的前提下枚举列数，挑选单元格视觉尺寸大、空位少的方案
+    var best = null;
+    for(var c = 1; c <= n; c++){
+      var r = Math.ceil(n / c);
+      var cw = (W - gap * (c - 1)) / c;
+      var ch = (H - gap * (r - 1)) / r;
+      if(cw < MIN_W || ch < MIN_H) continue;
+      var fill = n / (c * r);
+      var score = Math.min(cw, ch) + (cw * ch) / 400 + fill * 12;
+      if(!best || score > best.score) best = {c: c, r: r, cw: cw, ch: ch, score: score};
+    }
+
+    if(best){
+      grid.classList.add('fit');
+      grid.classList.remove('dense', 'xdense');
+      grid.style.gridTemplateColumns = 'repeat(' + best.c + ', minmax(0, 1fr))';
+      grid.style.gridAutoRows = '1fr';
+      grid.style.gap = gap + 'px';
+      var fs = Math.max(12, Math.min(34, best.ch * 0.3, (best.cw - 14) / 3.6));
+      grid.style.setProperty('--cell-fs', fs.toFixed(1) + 'px');
+      fitCellNames();
+      return;
+    }
+
+    // 人数太多、可读尺寸下无法一屏铺满 → 回退为紧凑网格 + 滚动
+    grid.classList.remove('fit', 'dense', 'xdense');
+    grid.style.gridTemplateColumns = '';
+    grid.style.gridAutoRows = '';
+    grid.style.gap = '';
+    grid.style.removeProperty('--cell-fs');
+    var minW = n > 400 ? 62 : 78;
+    var cols = Math.max(1, Math.floor((W + gap) / (minW + gap)));
+    grid.classList.add(n > 400 ? 'xdense' : 'dense');
+    grid.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+    fitCellNames();
+  }
+
+  function renderGrid(){
+    els.grid.innerHTML = '';
+    cells = [];
+    cellByUid = {};
+    var list = state.participants;
+    var n = list.length;
+    els.grid.className = 'grid';
+    els.grid.style.cssText = '';
+    if(!n){
+      var em = document.createElement('div');
+      em.className = 'grid-empty';
+      em.textContent = '还没有参与人员，点击下方「名单与奖项」上传 Excel 名单（部门 / 工号 / 姓名）';
+      els.grid.appendChild(em);
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    for(var i = 0; i < n; i++){
+      var p = list[i];
+      var d = document.createElement('div');
+      d.className = 'cell';
+      d.title = personLabel(p);
+      var s = document.createElement('span');
+      s.textContent = p.name;
+      d.appendChild(s);
+      frag.appendChild(d);
+      cells.push(d);
+      cellByUid[p.uid] = d;
+    }
+    els.grid.appendChild(frag);
+    syncGridLayout();
+    scheduleGridLayout();
+  }
+
+  function applyStates(){
+    var drawn = allDrawnUids();
+    var cur = state.prizes[state.active];
+    var curSet = {}, lastSet = {}, pendSet = {};
+    if(cur) cur.winners.forEach(function(u){ curSet[u] = true; });
+    state.lastRound.forEach(function(u){ lastSet[u] = true; });
+    state.pendingRound.forEach(function(u){ pendSet[u] = true; });
+    for(var i = 0; i < cells.length; i++){
+      var u = state.participants[i].uid;
+      var c = cells[i];
+      c.classList.remove('flash', 'winner', 'won');
+      if(lastSet[u]) c.classList.add('winner');
+      else if(pendSet[u]) { /* 本轮待揭晓：与普通候选完全一样，不提前变暗也不高亮 */ }
+      else if(curSet[u] || (state.noRepeat && drawn[u])) c.classList.add('won');
+    }
+  }
+
+  function renderWinners(){
+    var has = state.prizes.some(function(p){ return p.winners.length; });
+    if(!has){
+      els.winners.innerHTML = '<span class="empty">中奖名单将在这里滚动出现，祝好运。</span>';
+      return;
+    }
+    els.winners.innerHTML = '';
+    state.prizes.forEach(function(p){
+      if(!p.winners.length) return;
+      var g = document.createElement('div');
+      g.className = 'wgroup';
+      var l = document.createElement('span');
+      l.className = 'wlabel';
+      l.textContent = p.label + ' ' + p.winners.length + '/' + p.count;
+      g.appendChild(l);
+      p.winners.forEach(function(u){
+        var person = byUid[u];
+        var c = document.createElement('span');
+        c.className = 'chip';
+        c.textContent = person ? person.name : u;
+        if(person){ c.title = personLabel(person); applyNameScale(c, person.name); }
+        g.appendChild(c);
+      });
+      els.winners.appendChild(g);
+    });
+  }
+
+  function updateStats(){
+    var p = state.prizes[state.active];
+    var pend = {};
+    state.pendingRound.forEach(function(u){ pend[u] = true; });
+    var shown = revealedDrawnUids();
+    // ★改动3：显示口径用“展示池”（所有未中奖），可中奖人数单独计算
+    var canWinNow = eligiblePoolIndexes(shown).length;   // 实际可中人数（受部门上限约束）
+    var poolNow = displayPoolIndexes().length;           // 展示人数（所有未中奖）
+    if(p){
+      var revealed = 0;
+      p.winners.forEach(function(u){ if(!pend[u]) revealed++; });
+      var left = Math.max(0, p.count - revealed);
+      var cur = Math.min(p.batch || 1, left, canWinNow);
+      els.curPrize.textContent = p.label;
+      els.prizeProgress.textContent = revealed + '/' + p.count;
+      if(state.rolling){
+        var waitSec = Math.max(0, Math.ceil((rollEndsAt - Date.now()) / 1000));
+        els.roundInfo.classList.remove('done');
+        els.roundInfo.innerHTML = '正在抽奖 · 约 <b>' + waitSec + '</b> 秒后自动开奖，点击「停止」可提前开奖';
+      }else if(state.revealing){
+        var roundTotal = state.pendingRound.length + state.lastRound.length;
+        els.roundInfo.classList.remove('done');
+        els.roundInfo.innerHTML = '正在揭晓 <b>' + state.lastRound.length + '</b> / <b>' + roundTotal + '</b> 人 · ' + escapeHtml(p.label) + '还剩 <b>' + left + '</b> 个名额';
+      }else if(left > 0 && cur > 0){
+        els.roundInfo.classList.remove('done');
+        els.roundInfo.innerHTML = '本轮将抽出 <b>' + cur + '</b> 人 · ' + escapeHtml(p.label) + '还剩 <b>' + left + '</b> 个名额';
+      }else if(left > 0){
+        els.roundInfo.classList.add('done');
+        els.roundInfo.innerHTML = escapeHtml(p.label) + ' 还剩 <b>' + left + '</b> 个名额，但已无符合条件的候选人员（受不重复或部门上限限制）';
+      }else{
+        els.roundInfo.classList.add('done');
+        els.roundInfo.innerHTML = escapeHtml(p.label) + ' 已抽完，可切换下一个奖项';
+      }
+    }else{
+      els.curPrize.textContent = '—';
+      els.prizeProgress.textContent = '0/0';
+      els.roundInfo.textContent = '';
+    }
+    els.poolCount.textContent = poolNow;
+    els.wonCount.textContent = Object.keys(shown).length;
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  function render(){
+    els.title.textContent = state.title;
+    document.title = state.title;
+    els.soundBtn.textContent = state.muted ? '🔇 静音' : '🔊 音效';
+    renderTabs();
+    renderGrid();
+    applyStates();
+    renderWinners();
+    updateStats();
+    if(!state.rolling) els.drawBtn.textContent = '开始抽奖';
+  }
+
+  /* ---------- 抽奖 ---------- */
+  function tick(){
+    // ★改动2：闪烁动画用“展示池”（所有还没中奖的人），而非受部门上限裁剪的候选池
+    var pool = displayPoolIndexes();
+    if(!pool.length) return;
+    for(var i = 0; i < cells.length; i++){
+      if(cells[i].classList.contains('flash')) cells[i].classList.remove('flash');
+    }
+    var n = Math.min(8, pool.length);
+    for(var k = 0; k < n; k++){
+      // 闪烁只是视觉效果，独立取加密级随机数，不参与中奖结果计算
+      var idx = pool[cryptoRandBelow(pool.length)];
+      var el = cells[idx];
+      if(el && !el.classList.contains('winner') && !el.classList.contains('won')) el.classList.add('flash');
+    }
+    if(state.rolling){
+      var waitSec = Math.max(0, Math.ceil((rollEndsAt - Date.now()) / 1000));
+      if(waitSec !== lastCountdownSec){
+        lastCountdownSec = waitSec;
+        updateStats();
+      }
+    }
+  }
+
+  function startRoll(){
+    if(state.revealing || state.rolling) return;
+    var p = state.prizes[state.active];
+    if(!p) return;
+    if(!state.participants.length){
+      toast('还没有参与人员，请先上传 Excel 名单');
+      return;
+    }
+    if(p.winners.length >= p.count){
+      toast(p.label + ' 的名额已经抽完了');
+      return;
+    }
+    var pool = poolIndexes();
+    if(pool.length === 0){
+      toast('当前奖项已没有符合条件的候选人员（受不重复中奖或部门上限限制）');
+      return;
+    }
+    state.rolling = true;
+    pendingCount = Math.min(p.batch || 1, p.count - p.winners.length, pool.length);
+
+    // 新一轮开始：上一轮抽中的人立即变暗，不再高亮
+    clearHighlightTimers();
+    state.lastRound = [];
+    state.pendingRound = [];
+
+    // 每次点击「开始抽奖」都重新随机排列未中奖人员的位置；中奖者位置不动
+    shuffleUnwinnersInPlace();
+    renderGrid();
+    applyStates();
+    renderWinners();
+    state.drawDurationSec = normalizeDuration(state.drawDurationSec);
+    rollEndsAt = Date.now() + state.drawDurationSec * 1000;
+    lastCountdownSec = -1;
+    persist();
+    updateStats();
+    els.toast.classList.remove('show');
+    clearTimeout(toastTimer);
+
+    els.drawBtn.textContent = '停止';
+    els.drawBtn.classList.add('stop');
+    rollSound.start();
+    tick();
+    rollTimer = setInterval(tick, 72);
+    stopTimer = setTimeout(stopRoll, state.drawDurationSec * 1000);
+  }
+
+  function stopRoll(){
+    if(!state.rolling) return;
+    rollSound.stop();
+    clearInterval(rollTimer); rollTimer = null;
+    clearTimeout(stopTimer); stopTimer = null;
+    state.rolling = false;
+    els.drawBtn.textContent = '开始抽奖';
+    els.drawBtn.classList.remove('stop');
+
+    var p = state.prizes[state.active];
+    if(!p){ render(); return; }
+    var left = p.count - p.winners.length;
+    var poolNow = poolIndexes();
+    var count = Math.min(pendingCount || 1, left, poolNow.length);
+    if(count <= 0){
+      if(left <= 0) toast(p.label + ' 的名额已经抽完了');
+      else toast('当前奖项已没有符合条件的候选人员');
+      render();
+      return;
+    }
+    // 中奖结果只在点击“停止”/自动停止这一刻才产生：对当下完整的候选池做加密级随机洗牌
+    var res = pickCandidates(count);
+    if(!res.picked.length){ render(); return; }
+    var uids = res.picked.map(function(i){ return state.participants[i].uid; });
+
+    for(var i = 0; i < cells.length; i++) cells[i].classList.remove('flash');
+
+    uids.forEach(function(u){ p.winners.push(u); });
+    addLog({
+      t: Date.now(),
+      type: 'draw',
+      prize: p.label,
+      count: uids.length,
+      pool: res.poolSize,
+      seed: res.seed,
+      winners: uids.slice(),
+      note: ''
+    });
+
+    // 逐个揭晓：每 0.5 秒亮出一个人；未揭晓的人和普通候选完全一样（不变暗、不透露）
+    var seq = ++revealSeq;
+    state.lastRound = [];
+    state.pendingRound = uids.slice();
+    state.revealing = true;
+    persist();  // 中奖结果先落库：揭晓过程中误刷新也不会丢
+    applyStates();
+    els.drawBtn.disabled = true;
+    updateStats();
+
+    uids.forEach(function(u, k){
+      highlightTimers.push(setTimeout(function(){
+        if(seq !== revealSeq) return;
+        if(k === 0){
+          // 上传了自定义开奖音效则每轮只播放一次；否则沿用逐人内置提示音
+          if(!playRevealSound(function(){ ding(); })) ding();
+        }else if(!state.sounds || !state.sounds.reveal){
+          ding();
+        }
+        var el = cellByUid[u];
+        if(el){
+          el.classList.remove('won');
+          el.classList.add('winner');
+          if(el.scrollIntoView){
+            try{ el.scrollIntoView({block:'nearest', inline:'nearest', behavior:'smooth'}); }
+            catch(e){ el.scrollIntoView(false); }
+          }
+        }
+        var pi = state.pendingRound.indexOf(u);
+        if(pi > -1) state.pendingRound.splice(pi, 1);
+        state.lastRound.push(u);
+        updateStats();
+        var r = el ? el.getBoundingClientRect() : null;
+        if(r) burst(r.left + r.width / 2, r.top + r.height / 2, 40);
+      }, k * REVEAL_GAP));
+    });
+
+    highlightTimers.push(setTimeout(function(){
+      if(seq !== revealSeq) return;
+      state.pendingRound = [];
+      state.revealing = false;
+      els.drawBtn.disabled = false;
+      renderWinners();
+      updateStats();
+      renderTabs();
+      persist();
+      burst(window.innerWidth * 0.5, window.innerHeight * 0.42, 110);
+      var leftAfter = p.count - p.winners.length;
+      showResult(p, uids, leftAfter, res.seed, res.poolSize);
+    }, uids.length * REVEAL_GAP + 160));
+  }
+
+  /* ---------- 本轮中奖名单 ---------- */
+  function showResult(prize, uids, leftAfter, seed, poolSize){
+    els.resultPrize.textContent = prize.label + ' · ' + uids.length + ' 名';
+    els.resultNames.innerHTML = '';
+    uids.forEach(function(u, k){
+      var person = byUid[u];
+      var d = document.createElement('div');
+      d.className = 'rname';
+      if(person) applyNameScale(d, person.name);
+      var b = document.createElement('b');
+      b.textContent = person ? person.name : u;
+      d.appendChild(b);
+      var meta = person ? personLabel(person) : '';
+      if(meta){
+        var sm = document.createElement('small');
+        sm.textContent = meta;
+        d.appendChild(sm);
+      }
+      d.style.animationDelay = (k * 70) + 'ms';
+      els.resultNames.appendChild(d);
+    });
+    els.resultNote.textContent = leftAfter > 0
+      ? ('恭喜以上中奖人员！' + prize.label + '还剩 ' + leftAfter + ' 个名额，可继续抽奖。')
+      : ('恭喜以上中奖人员！' + prize.label + '已抽完，可切换下一个奖项。');
+    if(els.resultFair){
+      els.resultFair.innerHTML = '';
+      if(seed){
+        var s1 = document.createElement('span');
+        s1.textContent = '本轮候选 ' + poolSize + ' 人机会均等 · 随机种子';
+        var s2 = document.createElement('b');
+        s2.textContent = formatSeed(seed);
+        els.resultFair.appendChild(s1);
+        els.resultFair.appendChild(s2);
+      }
+    }
+    els.resultMask.classList.add('show');
+  }
+
+  function closeResult(){
+    els.resultMask.classList.remove('show');
+  }
+
+  /* ---------- 文件解析：Excel / CSV 导入 ---------- */
+  function setImportMsg(msg, cls){
+    els.importMsg.textContent = msg || '';
+    els.importMsg.className = 'import-msg' + (cls ? ' ' + cls : '');
+  }
+
+  function readFileAsArrayBuffer(file){
+    if(file && typeof file.arrayBuffer === 'function') return file.arrayBuffer();
+    return new Promise(function(resolve, reject){
+      var fr = new FileReader();
+      fr.onload = function(){ resolve(fr.result); };
+      fr.onerror = function(){ reject(fr.error || new Error('读取文件失败')); };
+      fr.readAsArrayBuffer(file);
+    });
+  }
+
+  function decodeText(buf){
+    var u8 = new Uint8Array(buf);
+    var t = '';
+    try{ t = new TextDecoder('utf-8').decode(u8); }catch(e){ t = ''; }
+    if(t.indexOf('\ufffd') >= 0){
+      try{
+        var t2 = new TextDecoder('gbk').decode(u8);   // 中文 Excel 另存的 CSV 常为 GBK
+        if(t2 && t2.indexOf('\ufffd') < 0) return t2;
+      }catch(e2){}
+    }
+    return t;
+  }
+
+  function parseCSV(text){
+    text = String(text || '').replace(/^\ufeff/, '');
+    var rows = [], row = [], cur = '', inQ = false;
+    for(var i = 0; i < text.length; i++){
+      var ch = text[i];
+      if(inQ){
+        if(ch === '"'){
+          if(text[i + 1] === '"'){ cur += '"'; i++; }
+          else inQ = false;
+        }else cur += ch;
+      }else{
+        if(ch === '"') inQ = true;
+        else if(ch === ',' || ch === '\t'){ row.push(cur); cur = ''; }
+        else if(ch === '\n' || ch === '\r'){
+          if(ch === '\r' && text[i + 1] === '\n') i++;
+          row.push(cur); cur = '';
+          rows.push(row); row = [];
+        }else cur += ch;
+      }
+    }
+    if(cur.length || row.length){ row.push(cur); rows.push(row); }
+    return rows;
+  }
+
+  function waitXlsxLib(ms){
+    if(window.XLSX) return Promise.resolve(true);
+    return new Promise(function(resolve){
+      var t0 = Date.now();
+      var timer = setInterval(function(){
+        if(window.XLSX){ clearInterval(timer); resolve(true); }
+        else if(Date.now() - t0 >= ms){ clearInterval(timer); resolve(false); }
+      }, 120);
+    });
+  }
+
+  /* 内置 xlsx 解析：不依赖外部库，用于 SheetJS 未加载或加载失败时兜底 */
+  function inflateRawBytes(u8){
+    return new Promise(function(resolve, reject){
+      if(typeof DecompressionStream === 'undefined'){ reject(new Error('当前浏览器不支持解压组件')); return; }
+      try{
+        var ds = new DecompressionStream('deflate-raw');
+        var stream = new Blob([u8]).stream().pipeThrough(ds);
+        new Response(stream).arrayBuffer().then(function(ab){ resolve(new Uint8Array(ab)); }, reject);
+      }catch(e){ reject(e); }
+    });
+  }
+
+  function openZip(buf){
+    var u8 = new Uint8Array(buf), dv = new DataView(buf);
+    var eocd = -1;
+    var minPos = Math.max(0, u8.length - 65557);
+    for(var i = u8.length - 22; i >= minPos; i--){
+      if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+    }
+    if(eocd < 0) throw new Error('不是有效的 xlsx 文件（可能已损坏或加密）');
+    var count = dv.getUint16(eocd + 10, true);
+    var cdOff = dv.getUint32(eocd + 16, true);
+    var entries = {};
+    var p = cdOff;
+    for(var k = 0; k < count; k++){
+      if(p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) break;
+      var method = dv.getUint16(p + 10, true);
+      var csize = dv.getUint32(p + 20, true);
+      var nlen = dv.getUint16(p + 28, true);
+      var elen = dv.getUint16(p + 30, true);
+      var clen = dv.getUint16(p + 32, true);
+      var lho = dv.getUint32(p + 42, true);
+      var name = new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nlen));
+      entries[name] = {lho: lho, method: method, csize: csize};
+      p += 46 + nlen + elen + clen;
+    }
+    var cache = {};
+    return {
+      names: Object.keys(entries),
+      getText: function(name){
+        if(cache[name] !== undefined) return Promise.resolve(cache[name]);
+        var f = entries[name];
+        if(!f) return Promise.resolve(null);
+        var ln = dv.getUint16(f.lho + 26, true);
+        var le = dv.getUint16(f.lho + 28, true);
+        var start = f.lho + 30 + ln + le;
+        var data = u8.subarray(start, start + f.csize);
+        var pBytes;
+        if(f.method === 0) pBytes = Promise.resolve(data);
+        else if(f.method === 8) pBytes = inflateRawBytes(data);
+        else return Promise.reject(new Error('不支持的文件压缩格式'));
+        return pBytes.then(function(bytes){
+          var text = new TextDecoder('utf-8').decode(bytes);
+          cache[name] = text;
+          return text;
+        });
+      }
+    };
+  }
+
+  function fallbackSheetPath(zip){
+    var cands = zip.names.filter(function(n){ return /^xl\/worksheets\/sheet\d+\.xml$/i.test(n); })
+      .sort(function(a, b){
+        return parseInt(a.replace(/.*sheet(\d+)\.xml$/i, '$1'), 10) - parseInt(b.replace(/.*sheet(\d+)\.xml$/i, '$1'), 10);
+      });
+    return cands[0] || null;
+  }
+
+  function firstSheetPath(zip){
+    if(zip.names.indexOf('xl/workbook.xml') < 0) return Promise.resolve(fallbackSheetPath(zip));
+    return Promise.all([zip.getText('xl/workbook.xml'), zip.getText('xl/_rels/workbook.xml.rels')]).then(function(arr){
+      try{
+        var wbDoc = new DOMParser().parseFromString(arr[0] || '', 'application/xml');
+        var sheets = wbDoc.getElementsByTagName('sheet');
+        var rid = '';
+        if(sheets.length) rid = sheets[0].getAttribute('r:id') || sheets[0].getAttribute('id') || '';
+        if(rid && arr[1]){
+          var relDoc = new DOMParser().parseFromString(arr[1], 'application/xml');
+          var rels = relDoc.getElementsByTagName('Relationship');
+          for(var i = 0; i < rels.length; i++){
+            if(rels[i].getAttribute('Id') === rid){
+              var target = (rels[i].getAttribute('Target') || '').replace(/^\/+/, '');
+              if(target.indexOf('xl/') !== 0) target = 'xl/' + target;
+              if(zip.names.indexOf(target) >= 0) return target;
+            }
+          }
+        }
+      }catch(e){}
+      return fallbackSheetPath(zip);
+    });
+  }
+
+  function parseSharedStrings(xml){
+    var out = [];
+    if(!xml) return out;
+    try{
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      var sis = doc.getElementsByTagName('si');
+      for(var i = 0; i < sis.length; i++){
+        var ts = sis[i].getElementsByTagName('t');
+        var s = '';
+        for(var j = 0; j < ts.length; j++) s += ts[j].textContent;
+        out.push(s);
+      }
+    }catch(e){}
+    return out;
+  }
+
+  function colRefToIndex(ref){
+    var m = /^([A-Z]+)/i.exec(ref || '');
+    if(!m) return -1;
+    var s = m[1].toUpperCase(), n = 0;
+    for(var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+    return n - 1;
+  }
+
+  function parseSheetXml(xml, shared){
+    var doc = new DOMParser().parseFromString(xml || '', 'application/xml');
+    var rowEls = doc.getElementsByTagName('row');
+    var sparse = [];
+    for(var i = 0; i < rowEls.length; i++){
+      var r = rowEls[i];
+      var rIdx = parseInt(r.getAttribute('r'), 10);
+      if(!rIdx) rIdx = i + 1;
+      var row = [];
+      var cEls = r.getElementsByTagName('c');
+      for(var j = 0; j < cEls.length; j++){
+        var c = cEls[j];
+        var ci = colRefToIndex(c.getAttribute('r'));
+        if(ci < 0) ci = row.length;
+        var t = c.getAttribute('t');
+        var v = '';
+        if(t === 'inlineStr'){
+          var ts = c.getElementsByTagName('t');
+          for(var k = 0; k < ts.length; k++) v += ts[k].textContent;
+        }else{
+          var vel = c.getElementsByTagName('v')[0];
+          var raw = vel ? vel.textContent : '';
+          if(t === 's') v = shared[parseInt(raw, 10)] || '';
+          else if(t === 'b') v = raw === '1' ? 'TRUE' : 'FALSE';
+          else v = raw;
+        }
+        row[ci] = v;
+      }
+      sparse[rIdx - 1] = row;
+    }
+    var out = [];
+    for(var a = 0; a < sparse.length; a++){
+      var src = sparse[a] || [];
+      var dense = [];
+      for(var b = 0; b < src.length; b++) dense.push(src[b] == null ? '' : String(src[b]));
+      out.push(dense);
+    }
+    return out;
+  }
+
+  function readXlsxNative(buf){
+    var zip;
+    try{ zip = openZip(buf); }catch(e){ return Promise.reject(e); }
+    return firstSheetPath(zip).then(function(sheetPath){
+      if(!sheetPath) throw new Error('xlsx 文件中未找到工作表');
+      return Promise.all([zip.getText('xl/sharedStrings.xml'), zip.getText(sheetPath)]);
+    }).then(function(arr){
+      return parseSheetXml(arr[1] || '', parseSharedStrings(arr[0]));
+    });
+  }
+
+  function readWorkbookRows(buf, fileName){
+    var isCsv = /\.csv$/i.test(fileName);
+    if(isCsv){
+      try{ return Promise.resolve(parseCSV(decodeText(buf))); }
+      catch(e){ return Promise.reject(new Error('CSV 文件解析失败')); }
+    }
+    if(window.XLSX){
+      try{
+        var wb = XLSX.read(new Uint8Array(buf), {type: 'array'});
+        if(!wb || !wb.SheetNames || !wb.SheetNames.length) throw new Error('工作簿为空');
+        var ws = wb.Sheets[wb.SheetNames[0]];
+        var rows = XLSX.utils.sheet_to_json(ws, {header: 1, defval: '', raw: false, blankrows: false});
+        return Promise.resolve(rows);
+      }catch(e){
+        return Promise.reject(new Error('Excel 文件解析失败：' + ((e && e.message) || '格式异常')));
+      }
+    }
+    if(/\.xlsx$/i.test(fileName)){
+      return readXlsxNative(buf).catch(function(e){
+        return Promise.reject(new Error((e && e.message) || 'Excel 文件解析失败'));
+      });
+    }
+    return waitXlsxLib(4000).then(function(ok){
+      if(ok && window.XLSX) return readWorkbookRows(buf, fileName);
+      throw new Error('旧版 .xls 需要联网加载解析组件，请在 Excel 中另存为 .xlsx 或 .csv 再上传');
+    });
+  }
+
+  function cleanCell(v){
+    if(v == null) return '';
+    return String(v).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  // 从二维表格行中识别「部门 / 工号 / 姓名」三列，返回 [{dept, empNo, name}]
+  function parsePeopleRows(rows){
+    if(!rows || !rows.length) throw new Error('表格是空的');
+    var deptIdx = -1, noIdx = -1, nameIdx = -1, headerRow = -1;
+    var scan = Math.min(rows.length, 15);
+    for(var r = 0; r < scan; r++){
+      var row = rows[r] || [];
+      var d = -1, n = -1, nm = -1;
+      for(var c = 0; c < row.length; c++){
+        var h = String(row[c] == null ? '' : row[c]).replace(/\s+/g, '').toLowerCase();
+        if(!h) continue;
+        if(d < 0 && /(部门|事业部|科室|dept|department)/.test(h)) d = c;
+        else if(n < 0 && /(工号|员工号|员工编号|职工号|编号|工牌|emp|staff|workno|jobnumber)/.test(h)) n = c;
+        else if(nm < 0 && /(姓名|名字|name)/.test(h)) nm = c;
+      }
+      if(d >= 0 && nm >= 0){
+        deptIdx = d; nameIdx = nm; noIdx = n; headerRow = r;
+        break;
+      }
+    }
+    if(headerRow < 0){
+      throw new Error('未识别到表头：请确保表格首行包含「部门」「工号」「姓名」三列（可点击「下载模板」对照）');
+    }
+    var list = [], skipped = 0;
+    for(var i = headerRow + 1; i < rows.length; i++){
+      var rr = rows[i] || [];
+      var name = cleanCell(rr[nameIdx]);
+      var dept = cleanCell(rr[deptIdx]);
+      var empNo = noIdx >= 0 ? cleanCell(rr[noIdx]) : '';
+      if(!name && !dept && !empNo) continue;
+      if(!name){ skipped++; continue; }
+      list.push({dept: dept || '未分部门', empNo: empNo, name: name});
+    }
+    if(!list.length) throw new Error('没有解析到有效人员，请检查「姓名」列是否为空');
+    return list;
+  }
+
+  // 生成带唯一 uid 的人员列表（工号唯一：重复工号自动加后缀；无工号自动编号）
+  function buildParticipants(list){
+    var used = {}, auto = 0;
+    return list.map(function(x){
+      var empNo = (x.empNo || '').trim();
+      var base;
+      if(empNo){ base = 'E_' + empNo; }
+      else { auto++; base = 'A_' + auto; }
+      var uid = base, k = 2;
+      while(used[uid]){ uid = base + '_' + (k++); }
+      used[uid] = true;
+      return {uid: uid, dept: x.dept || '未分部门', empNo: empNo, name: x.name};
+    });
+  }
+
+  /* ---------- 设置弹窗 ---------- */
+  var draftParticipants = [];
+  var draftPrizes = [];
+  var draftDeptLimits = {};
+  var draftSounds = {roll: null, reveal: null};
+  var soundLoadSeq = {roll: 0, reveal: 0};
+
+  function invalidateSoundLoads(){
+    soundLoadSeq.roll++;
+    soundLoadSeq.reveal++;
+  }
+
+  function planText(total, batch){
+    total = Math.max(1, total || 1);
+    batch = Math.max(1, batch || 1);
+    var out = [], left = total, guard = 0;
+    while(left > 0 && guard++ < 300){
+      var n = Math.min(batch, left);
+      out.push(n);
+      left -= n;
+    }
+    return out.join(' + ');
+  }
+
+  function deptCountsOf(list){
+    var counts = {}, present = {}, order = [];
+    list.forEach(function(p){
+      counts[p.dept] = (counts[p.dept] || 0) + 1;
+      present[p.dept] = true;
+    });
+    (state.deptOrder || []).forEach(function(d){
+      if(present[d]){ order.push(d); delete present[d]; }
+    });
+    list.forEach(function(p){
+      if(present[p.dept]){ order.push(p.dept); delete present[p.dept]; }
+    });
+    return {counts: counts, order: order};
+  }
+
+  function renderDraftPeople(){
+    var dc = deptCountsOf(draftParticipants);
+    els.nameTotal.textContent = draftParticipants.length;
+    els.deptTotal.textContent = dc.order.length;
+    els.importPreview.innerHTML = '';
+    if(!draftParticipants.length){
+      els.importPreview.style.display = 'none';
+      return;
+    }
+    els.importPreview.style.display = 'flex';
+    dc.order.forEach(function(d){
+      var c = document.createElement('span');
+      c.className = 'dept-chip';
+      c.textContent = d + ' ' + dc.counts[d] + ' 人';
+      els.importPreview.appendChild(c);
+    });
+  }
+
+  function renderDeptEditor(){
+    var dc = deptCountsOf(draftParticipants);
+    els.deptEditor.innerHTML = '';
+    if(!dc.order.length){
+      var em = document.createElement('div');
+      em.className = 'dept-empty';
+      em.textContent = '导入名单后，这里会自动列出所有部门';
+      els.deptEditor.appendChild(em);
+      return;
+    }
+    dc.order.forEach(function(d){
+      var row = document.createElement('div');
+      row.className = 'dept-row';
+
+      var nm = document.createElement('div');
+      nm.className = 'dept-name';
+      var b = document.createElement('b');
+      b.textContent = d;
+      var s = document.createElement('span');
+      s.textContent = dc.counts[d] + ' 人';
+      nm.appendChild(b); nm.appendChild(s);
+
+      var wrap = document.createElement('div');
+      wrap.className = 'dept-limit';
+      var unit1 = document.createElement('span');
+      unit1.textContent = '最多中奖';
+      var input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.max = '9999';
+      input.placeholder = '不限';
+      input.value = draftDeptLimits[d] ? draftDeptLimits[d] : '';
+      input.title = '该部门最多中奖人数，留空或 0 表示不限';
+      input.addEventListener('input', function(){
+        var v = parseInt(input.value, 10);
+        if(v > 0) draftDeptLimits[d] = Math.min(9999, v);
+        else delete draftDeptLimits[d];
+      });
+      var unit2 = document.createElement('span');
+      unit2.textContent = '人';
+      wrap.appendChild(unit1); wrap.appendChild(input); wrap.appendChild(unit2);
+
+      row.appendChild(nm); row.appendChild(wrap);
+      els.deptEditor.appendChild(row);
+    });
+  }
+
+  function renderPrizeEditor(){
+    els.prizeEditor.innerHTML = '';
+    draftPrizes.forEach(function(p, i){
+      var block = document.createElement('div');
+      block.className = 'prize-block';
+
+      var row = document.createElement('div');
+      row.className = 'prize-row';
+
+      var name = document.createElement('input');
+      name.type = 'text';
+      name.value = p.label;
+      name.maxLength = 8;
+      name.placeholder = '奖项名称';
+      name.addEventListener('input', function(){ draftPrizes[i].label = name.value; });
+
+      var num = document.createElement('input');
+      num.type = 'number';
+      num.min = '1';
+      num.max = '500';
+      num.value = p.count;
+      num.title = '总名额';
+
+      var batchEl = document.createElement('input');
+      batchEl.type = 'number';
+      batchEl.min = '1';
+      batchEl.max = '500';
+      batchEl.value = p.batch || 1;
+      batchEl.title = '每次抽奖抽出的人数';
+
+      var plan = document.createElement('div');
+      plan.className = 'plan';
+
+      function sync(){
+        var d = draftPrizes[i];
+        if(!d){
+          plan.textContent = '';
+          return;
+        }
+        d.count = Math.max(1, Math.min(500, d.count || 1));
+        d.batch = Math.max(1, Math.min(d.count, d.batch || 1));
+        var rounds = Math.ceil(d.count / d.batch);
+        plan.textContent = rounds > 1
+          ? ('分 ' + rounds + ' 次抽完：' + planText(d.count, d.batch))
+          : ('一次抽完 ' + d.count + ' 名');
+      }
+
+      num.addEventListener('input', function(){
+        var v = parseInt(num.value, 10);
+        draftPrizes[i].count = isNaN(v) ? 1 : Math.max(1, Math.min(500, v));
+        if(draftPrizes[i].batch > draftPrizes[i].count){
+          draftPrizes[i].batch = draftPrizes[i].count;
+          batchEl.value = draftPrizes[i].batch;
+        }
+        sync();
+      });
+
+      batchEl.addEventListener('input', function(){
+        var v = parseInt(batchEl.value, 10);
+        draftPrizes[i].batch = isNaN(v) ? 1 : Math.max(1, Math.min(500, v));
+        sync();
+      });
+
+      var del = document.createElement('button');
+      del.className = 'del';
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = '删除该奖项';
+      del.addEventListener('click', function(){
+        if(draftPrizes.length <= 1) return;
+        draftPrizes.splice(i, 1);
+        renderPrizeEditor();
+      });
+
+      row.appendChild(name);
+      row.appendChild(num);
+      row.appendChild(batchEl);
+      row.appendChild(del);
+      block.appendChild(row);
+      block.appendChild(plan);
+      els.prizeEditor.appendChild(block);
+      sync();
+    });
+  }
+
+  function renderSoundEditor(){
+    var rows = [
+      {kind: 'roll', file: els.soundRollFile, clear: els.soundRollClear, builtin: '内置：紧张节奏'},
+      {kind: 'reveal', file: els.soundRevealFile, clear: els.soundRevealClear, builtin: '内置：中奖提示音'}
+    ];
+    rows.forEach(function(r){
+      var s = draftSounds[r.kind];
+      if(s){
+        r.file.textContent = '已上传：' + s.name;
+        r.file.title = s.name;
+        r.file.classList.add('custom');
+        r.clear.disabled = false;
+      }else{
+        r.file.textContent = r.builtin;
+        r.file.title = '';
+        r.file.classList.remove('custom');
+        r.clear.disabled = true;
+      }
+    });
+  }
+
+  function readFileAsDataURL(file){
+    return new Promise(function(resolve, reject){
+      var fr = new FileReader();
+      fr.onload = function(){ resolve(String(fr.result || '')); };
+      fr.onerror = function(){ reject(fr.error || new Error('读取音频失败')); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function handleSoundFile(kind, file){
+    if(!file) return;
+    var extOk = /\.(mp3|wav|ogg|oga|m4a|aac|flac|webm|opus|mp4)$/i.test(file.name || '');
+    var typeOk = !!(file.type && /^audio\//i.test(file.type));
+    if(!extOk && !typeOk){
+      toast('请选择音频文件（MP3 / WAV / OGG / M4A 等）');
+      return;
+    }
+    if(file.size > MAX_AUDIO_BYTES){
+      toast('音频文件不能超过 10 MB，请压缩或裁剪后重新上传');
+      return;
+    }
+    if(!file.size){
+      toast('该音频文件为空，请重新选择');
+      return;
+    }
+    stopPreviewAudio();
+    var mySeq = ++soundLoadSeq[kind];
+    var fileEl = kind === 'roll' ? els.soundRollFile : els.soundRevealFile;
+    fileEl.textContent = '正在读取音频…';
+    fileEl.classList.remove('custom');
+    readFileAsDataURL(file).then(function(dataUrl){
+      if(mySeq !== soundLoadSeq[kind]) return;
+      if(!/^data:/.test(dataUrl)) throw new Error('音频读取结果无效');
+      draftSounds[kind] = {name: file.name || '自定义音效', type: file.type || '', dataUrl: dataUrl};
+      renderSoundEditor();
+      toast('已选择音效「' + draftSounds[kind].name + '」，可点击「试听」，保存并应用后生效');
+    }).catch(function(){
+      if(mySeq !== soundLoadSeq[kind]) return;
+      renderSoundEditor();
+      toast('读取音频失败，请重新选择文件');
+    });
+  }
+
+  function openSettings(){
+    if(state.rolling || state.revealing){ toast('抽奖进行中，请稍候再修改设置'); return; }
+    stopPreviewAudio();
+    rollSound.stop();
+    stopRevealSound();
+    invalidateSoundLoads();
+    els.setTitle.value = state.title;
+    els.setDuration.value = state.drawDurationSec;
+    draftParticipants = state.participants.map(function(p){
+      return {uid: p.uid, dept: p.dept, empNo: p.empNo, name: p.name};
+    });
+    draftPrizes = state.prizes.map(function(p){
+      return {id: p.id, label: p.label, count: p.count, batch: p.batch || 1};
+    });
+    draftDeptLimits = {};
+    Object.keys(state.deptLimits).forEach(function(d){ draftDeptLimits[d] = state.deptLimits[d]; });
+    draftSounds = cloneSounds(state.sounds);
+    els.setNoRepeat.checked = state.noRepeat;
+    els.fileInput.value = '';
+    els.soundRollInput.value = '';
+    els.soundRevealInput.value = '';
+    setImportMsg('', '');
+    renderDraftPeople();
+    renderPrizeEditor();
+    renderDeptEditor();
+    renderSoundEditor();
+    els.setMask.classList.add('show');
+    var body = els.setMask.querySelector('.dialog-body');
+    if(body) body.scrollTop = 0;
+  }
+
+  function closeSettings(){
+    invalidateSoundLoads();
+    stopPreviewAudio();
+    els.setMask.classList.remove('show');
+  }
+
+  async function handleImportFile(file){
+    if(!file) return;
+    if(!/\.(xlsx|xls|csv)$/i.test(file.name)){
+      setImportMsg('仅支持 .xlsx / .xls / .csv 文件，请上传 Excel 表格', 'err');
+      return;
+    }
+    setImportMsg('正在解析《' + file.name + '》…', '');
+    try{
+      var buf = await readFileAsArrayBuffer(file);
+      var rows = await readWorkbookRows(buf, file.name);
+      var list = parsePeopleRows(rows);
+      var people = buildParticipants(list);
+      draftParticipants = people;
+      // 清理不再存在的部门上限，保留同名部门的设置
+      var deptSet = {};
+      people.forEach(function(p){ deptSet[p.dept] = true; });
+      Object.keys(draftDeptLimits).forEach(function(d){ if(!deptSet[d]) delete draftDeptLimits[d]; });
+      renderDraftPeople();
+      renderDeptEditor();
+      setImportMsg('已解析《' + file.name + '》：共 ' + people.length + ' 人，' + Object.keys(deptSet).length + ' 个部门。点击「保存并应用」后生效。', 'ok');
+    }catch(err){
+      setImportMsg('导入失败：' + ((err && err.message) || '文件无法解析') + '。可点击「下载模板」对照格式后重试。', 'err');
+    }
+  }
+
+  function downloadTemplate(){
+    var rows = [
+      ['部门', '工号', '姓名'],
+      ['研发部', '1001', '张三'],
+      ['市场部', '1002', '李四'],
+      ['财务部', '1003', '王五']
+    ];
+    var fname = '年会抽奖导入模板';
+    if(window.XLSX){
+      try{
+        var ws = XLSX.utils.aoa_to_sheet(rows);
+        ws['!cols'] = [{wch: 16}, {wch: 12}, {wch: 12}];
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '人员名单');
+        XLSX.writeFile(wb, fname + '.xlsx');
+        return;
+      }catch(e){}
+    }
+    var csv = '\ufeff' + rows.map(function(r){ return r.join(','); }).join('\r\n');
+    var blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fname + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  function applySettings(){
+    if(!draftParticipants.length){
+      toast('请先上传 Excel 导入参与人员');
+      return;
+    }
+    var durRaw = String(els.setDuration.value == null ? '' : els.setDuration.value).trim();
+    var duration = Number(durRaw);
+    if(!durRaw || !isFinite(duration) || Math.floor(duration) !== duration || duration < 1 || duration > 600){
+      toast('自动停止时间请填写 1–600 的整数秒');
+      els.setDuration.focus();
+      return;
+    }
+    var prizeList = draftPrizes
+      .filter(function(p){ return p.label && p.label.trim(); })
+      .map(function(p, i){
+        var count = Math.max(1, Math.min(500, parseInt(p.count, 10) || 1));
+        var batch = Math.max(1, Math.min(count, parseInt(p.batch, 10) || 1));
+        return {id: p.id || makePrizeId(), label: p.label.trim(), count: count, batch: batch};
+      });
+    if(!prizeList.length){
+      toast('请至少保留一个奖项');
+      return;
+    }
+    var valid = {};
+    draftParticipants.forEach(function(p){ valid[p.uid] = true; });
+    var oldById = {};
+    state.prizes.forEach(function(p){ oldById[p.id] = p; });
+    prizeList.forEach(function(p){
+      var old = oldById[p.id];
+      p.winners = old ? old.winners.filter(function(u){ return valid[u]; }) : [];
+    });
+    var newLimits = {};
+    Object.keys(draftDeptLimits).forEach(function(d){
+      var v = parseInt(draftDeptLimits[d], 10);
+      if(v > 0) newLimits[d] = Math.min(9999, v);
+    });
+
+    clearHighlightTimers();
+    state.title = (els.setTitle.value || '').trim() || DEFAULT_TITLE;
+    state.drawDurationSec = normalizeDuration(duration);
+    state.sounds = cloneSounds(draftSounds);
+    state.participants = draftParticipants;
+    rebuildPeopleMap();
+    state.deptLimits = newLimits;
+    state.deptOrder = deptCountsOf(draftParticipants).order;
+    state.noRepeat = els.setNoRepeat.checked;
+    state.prizes = prizeList;
+    if(state.active >= state.prizes.length) state.active = state.prizes.length - 1;
+    if(state.active < 0) state.active = 0;
+    state.pendingRound = [];
+    sanitizeLastRound();
+    closeSettings();
+    render();
+    persist();
+    toast('设置已保存：' + state.participants.length + ' 人 · ' + state.prizes.length + ' 个奖项 · ' + state.drawDurationSec + ' 秒自动开奖');
+  }
+
+  /* ---------- 中奖调整（误触兜底） ---------- */
+  function removeWinner(uid){
+    var person = byUid[uid];
+    if(!person) return false;
+    var from = null;
+    state.prizes.forEach(function(q){
+      var i = q.winners.indexOf(uid);
+      if(i >= 0){
+        q.winners.splice(i, 1);
+        from = q;
+      }
+    });
+    if(!from) return false;
+    addLog({
+      t: Date.now(), type: 'manual', prize: from.label, count: 0, pool: 0, seed: '', winners: [],
+      note: '取消中奖：' + person.name + '（' + (personLabel(person) || person.uid) + '）· 原奖项：' + from.label
+    });
+    sanitizeLastRound();
+    toast('已取消 ' + person.name + ' 的「' + from.label + '」中奖记录');
+    return true;
+  }
+
+  function assignWinner(uid, prizeId){
+    var person = byUid[uid];
+    if(!person) return false;
+    var target = null;
+    state.prizes.forEach(function(q){ if(q.id === prizeId) target = q; });
+    if(!target) return false;
+    var from = null;
+    state.prizes.forEach(function(q){
+      if(q.winners.indexOf(uid) >= 0) from = q;
+    });
+    if(from && from.id === target.id) return false;
+    if(target.winners.length >= target.count){
+      toast('「' + target.label + '」名额已满（' + target.winners.length + '/' + target.count + '），请先取消该奖项其他中奖者');
+      return false;
+    }
+    var lim = deptLimitOf(person.dept);
+    if(lim > 0 && !from){
+      var deptWon = 0;
+      state.prizes.forEach(function(q){
+        q.winners.forEach(function(u){
+          var pp = byUid[u];
+          if(pp && pp.dept === person.dept) deptWon++;
+        });
+      });
+      if(deptWon >= lim){
+        toast('「' + person.dept + '」已达中奖上限 ' + lim + ' 人，无法再设为中奖');
+        return false;
+      }
+    }
+    if(from){
+      var fi = from.winners.indexOf(uid);
+      if(fi >= 0) from.winners.splice(fi, 1);
+      toast('已将 ' + person.name + ' 从「' + from.label + '」调整为「' + target.label + '」');
+    }else{
+      toast('已将 ' + person.name + ' 设为「' + target.label + '」中奖');
+    }
+    target.winners.push(uid);
+    addLog({
+      t: Date.now(), type: 'manual', prize: target.label, count: 1, pool: 0, seed: '', winners: [uid],
+      note: (from ? ('奖项调整：' + person.name + ' 由「' + from.label + '」调整为「' + target.label + '」')
+                 : ('手动设为中奖：' + person.name + '（' + (personLabel(person) || person.uid) + '）设为「' + target.label + '」'))
+    });
+    sanitizeLastRound();
+    return true;
+  }
+
+  /* ---------- 抽奖记录导出（公平性核对） ---------- */
+  function csvCell(v){
+    v = (v == null ? '' : String(v));
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  function pad2(n){ return (n < 10 ? '0' : '') + n; }
+  function fmtTime(t){
+    var d = new Date(t || Date.now());
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function exportLog(){
+    var log = Array.isArray(state.drawLog) ? state.drawLog : [];
+    if(!log.length){ toast('还没有抽奖记录'); return; }
+    var rows = [['序号', '时间', '类型', '奖项', '抽出人数', '候选人数', '随机种子', '中奖人员（姓名 / 部门 / 工号）', '备注']];
+    log.forEach(function(e, i){
+      var winners = (e.winners || []).map(function(u){
+        var p = byUid[u];
+        if(!p) return u;
+        var meta = personLabel(p);
+        return p.name + (meta ? '（' + meta + '）' : '');
+      }).join(' / ');
+      var manual = e.type === 'manual';
+      rows.push([
+        i + 1,
+        fmtTime(e.t),
+        manual ? '手动调整' : '抽奖',
+        e.prize || '',
+        manual ? '' : (e.count || ''),
+        manual ? '' : (e.pool || ''),
+        e.seed ? formatSeed(e.seed) : '',
+        winners,
+        e.note || ''
+      ]);
+    });
+    var csv = '\ufeff' + rows.map(function(r){ return r.map(csvCell).join(','); }).join('\r\n');
+    var blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
+    var d = new Date();
+    var fname = '抽奖记录_' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '_' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()) + '.csv';
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+    toast('已导出 ' + log.length + ' 条抽奖记录');
+  }
+
+  function renderAdjDept(prizeOf){
+    var order = deptCountsOf(state.participants).order;
+    var counts = {};
+    order.forEach(function(d){ counts[d] = 0; });
+    state.participants.forEach(function(p){
+      if(prizeOf[p.uid]) counts[p.dept]++;
+    });
+    els.adjDept.innerHTML = '';
+    var any = false;
+    order.forEach(function(d){
+      var c = counts[d], lim = deptLimitOf(d);
+      if(!c && !lim) return;
+      any = true;
+      var chip = document.createElement('span');
+      chip.className = 'dept-chip' + (lim > 0 && c >= lim ? ' full' : '');
+      chip.textContent = d + ' 已中奖 ' + c + ' / ' + (lim > 0 ? lim : '不限');
+      els.adjDept.appendChild(chip);
+    });
+    if(!any){
+      var t = document.createElement('span');
+      t.className = 'adj-dept-empty';
+      t.textContent = '尚未设置部门中奖上限（可在「名单与奖项」中设置）';
+      els.adjDept.appendChild(t);
+    }
+  }
+
+  function buildAdjRow(person, prize){
+    var row = document.createElement('div');
+    row.className = 'adj-row' + (prize ? ' is-won' : '');
+
+    var who = document.createElement('div');
+    who.className = 'adj-who';
+    var b = document.createElement('b');
+    b.textContent = person.name;
+    applyNameScale(b, person.name);
+    var meta = document.createElement('span');
+    meta.className = 'adj-meta';
+    meta.textContent = personLabel(person) || person.uid;
+    who.appendChild(b); who.appendChild(meta);
+
+    var badge = document.createElement('span');
+    badge.className = 'adj-badge' + (prize ? ' won' : '');
+    badge.textContent = prize ? (prize.label + ' ' + (prize.winners.indexOf(person.uid) + 1) + '/' + prize.count) : '未中奖';
+
+    var sel = document.createElement('select');
+    sel.className = 'adj-select';
+    sel.title = '修改 ' + person.name + ' 的中奖状态';
+    var ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = prize ? '取消 / 调整…' : '设为中奖…';
+    sel.appendChild(ph);
+    if(prize){
+      var rm = document.createElement('option');
+      rm.value = '__remove';
+      rm.textContent = '取消中奖（设为未中奖）';
+      sel.appendChild(rm);
+    }
+    state.prizes.forEach(function(p){
+      var cur = p.winners.indexOf(person.uid) >= 0;
+      var full = p.winners.length >= p.count;
+      var o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = (cur ? '当前：' : '设为 ') + p.label + '（' + p.winners.length + '/' + p.count + '）' + (full && !cur ? ' 已满' : '');
+      if(full && !cur) o.disabled = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function(){
+      var v = sel.value;
+      if(!v) return;
+      var ok = (v === '__remove') ? removeWinner(person.uid) : assignWinner(person.uid, v);
+      if(ok){
+        render();
+        persist();
+      }
+      refreshAdj();
+    });
+
+    row.appendChild(who);
+    row.appendChild(badge);
+    row.appendChild(sel);
+    return row;
+  }
+
+  function refreshAdj(){
+    var prizeOf = {};
+    state.prizes.forEach(function(p){ p.winners.forEach(function(u){ prizeOf[u] = p; }); });
+    renderAdjDept(prizeOf);
+
+    var q = (els.adjSearch.value || '').trim().toLowerCase();
+    var filter = els.adjFilter.value;
+    var rows = [];
+    var totalWon = 0;
+    for(var i = 0; i < state.participants.length; i++){
+      var p = state.participants[i];
+      var won = !!prizeOf[p.uid];
+      if(won) totalWon++;
+      if(filter === 'won' && !won) continue;
+      if(filter === 'none' && won) continue;
+      if(q){
+        var hay = (p.name + ' ' + p.empNo + ' ' + p.dept + ' ' + p.uid).toLowerCase();
+        if(hay.indexOf(q) < 0) continue;
+      }
+      rows.push(p);
+    }
+    // 已中奖的排在前面（按奖项顺序），方便快速核对/撤销
+    rows.sort(function(a, b){
+      var pa = prizeOf[a.uid], pb = prizeOf[b.uid];
+      if(pa && pb) return state.prizes.indexOf(pa) - state.prizes.indexOf(pb);
+      if(pa) return -1;
+      if(pb) return 1;
+      return 0;
+    });
+
+    var limit = Math.min(rows.length, 300);
+    els.adjCount.textContent = '已中奖 ' + totalWon + ' 人 · 显示 ' + limit + ' / ' + rows.length + ' 人';
+    var st = els.adjList.scrollTop;
+    els.adjList.innerHTML = '';
+    for(var k = 0; k < limit; k++){
+      els.adjList.appendChild(buildAdjRow(rows[k], prizeOf[rows[k].uid]));
+    }
+    if(!rows.length){
+      var em = document.createElement('div');
+      em.className = 'adj-empty';
+      em.textContent = state.participants.length ? '没有符合条件的人员' : '还没有参与人员，请先在「名单与奖项」中上传 Excel 名单';
+      els.adjList.appendChild(em);
+    }else if(rows.length > limit){
+      var more = document.createElement('div');
+      more.className = 'adj-empty';
+      more.textContent = '仅显示前 ' + limit + ' 人，请输入关键词缩小范围';
+      els.adjList.appendChild(more);
+    }
+    els.adjList.scrollTop = st;
+    var logBtn = $('logExport');
+    if(logBtn){
+      var ln = Array.isArray(state.drawLog) ? state.drawLog.length : 0;
+      logBtn.textContent = '导出抽奖记录（' + ln + '）';
+    }
+  }
+
+  function openAdj(){
+    if(state.rolling || state.revealing){ toast('抽奖进行中，请稍候再调整'); return; }
+    els.resultMask.classList.remove('show');
+    els.adjSearch.value = '';
+    els.adjFilter.value = 'all';
+    els.adjList.scrollTop = 0;
+    refreshAdj();
+    els.adjMask.classList.add('show');
+  }
+
+  function closeAdj(){ els.adjMask.classList.remove('show'); }
+
+  /* ---------- 事件绑定 ---------- */
+  function bindEvents(){
+    els.drawBtn.addEventListener('click', function(){
+      if(state.rolling) stopRoll();
+      else startRoll();
+    });
+
+    $('resetBtn').addEventListener('click', function(){
+      if(state.rolling || state.revealing){ toast('抽奖进行中，请稍候'); return; }
+      els.resetMask.classList.add('show');
+    });
+    $('resetCancel').addEventListener('click', function(){ els.resetMask.classList.remove('show'); });
+    $('resetOk').addEventListener('click', function(){
+      clearHighlightTimers();
+      state.prizes.forEach(function(p){ p.winners = []; });
+      state.active = 0;
+      state.lastRound = [];
+      state.pendingRound = [];
+      state.drawLog = [];
+      els.resetMask.classList.remove('show');
+      render();
+      persist();
+      toast('已重置，全部奖项可重新抽取');
+    });
+    els.resetMask.addEventListener('click', function(e){ if(e.target === els.resetMask) els.resetMask.classList.remove('show'); });
+
+    $('setBtn').addEventListener('click', openSettings);
+    $('adjBtn').addEventListener('click', openAdj);
+    $('adjClose').addEventListener('click', closeAdj);
+    $('logExport').addEventListener('click', exportLog);
+    els.adjMask.addEventListener('click', function(e){ if(e.target === els.adjMask) closeAdj(); });
+    els.adjSearch.addEventListener('input', refreshAdj);
+    els.adjFilter.addEventListener('change', refreshAdj);
+
+    $('importBtn').addEventListener('click', function(){ els.fileInput.click(); });
+    els.fileInput.addEventListener('change', function(){
+      var file = els.fileInput.files && els.fileInput.files[0];
+      if(file){
+        handleImportFile(file);
+        els.fileInput.value = '';
+      }
+    });
+    $('tplBtn').addEventListener('click', downloadTemplate);
+
+    $('addPrize').addEventListener('click', function(){
+      draftPrizes.push({id: makePrizeId(), label: '新奖项', count: 1, batch: 1});
+      renderPrizeEditor();
+    });
+
+    [
+      {kind: 'roll', input: els.soundRollInput, clear: els.soundRollClear},
+      {kind: 'reveal', input: els.soundRevealInput, clear: els.soundRevealClear}
+    ].forEach(function(cfg){
+      var kind = cfg.kind;
+      $(kind === 'roll' ? 'soundRollUpload' : 'soundRevealUpload').addEventListener('click', function(){ cfg.input.click(); });
+      cfg.input.addEventListener('change', function(){
+        var file = cfg.input.files && cfg.input.files[0];
+        if(file) handleSoundFile(kind, file);
+        cfg.input.value = '';
+      });
+      $(kind === 'roll' ? 'soundRollPreview' : 'soundRevealPreview').addEventListener('click', function(){
+        previewDraftSound(kind);
+      });
+      cfg.clear.addEventListener('click', function(){
+        soundLoadSeq[kind]++;
+        stopPreviewAudio();
+        draftSounds[kind] = null;
+        renderSoundEditor();
+        toast('已恢复内置' + (kind === 'roll' ? '抽奖进行音效' : '开奖音效') + '，保存并应用后生效');
+      });
+    });
+
+    $('setSave').addEventListener('click', applySettings);
+    $('setCancel').addEventListener('click', closeSettings);
+    els.setMask.addEventListener('click', function(e){ if(e.target === els.setMask) closeSettings(); });
+
+    $('resultClose').addEventListener('click', closeResult);
+    els.resultMask.addEventListener('click', function(e){ if(e.target === els.resultMask) closeResult(); });
+
+    els.soundBtn.addEventListener('click', function(){
+      state.muted = !state.muted;
+      els.soundBtn.textContent = state.muted ? '🔇 静音' : '🔊 音效';
+      if(state.muted){
+        rollSound.stop();
+        stopRevealSound();
+        stopPreviewAudio();
+      }else if(state.rolling){
+        rollSound.start();
+      }else{
+        ding();
+      }
+      persist();
+    });
+
+    $('fsBtn').addEventListener('click', function(){
+      if(!document.fullscreenElement){
+        var el = document.documentElement;
+        var fn = el.requestFullscreen || el.webkitRequestFullscreen;
+        if(fn) fn.call(el);
+      }else{
+        var ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if(ex) ex.call(document);
+      }
+    });
+
+    document.addEventListener('keydown', function(e){
+      if(e.key === 'Escape'){
+        if(els.resultMask.classList.contains('show')) closeResult();
+        else if(els.adjMask.classList.contains('show')) closeAdj();
+        else if(els.setMask.classList.contains('show')) closeSettings();
+        else if(els.resetMask.classList.contains('show')) els.resetMask.classList.remove('show');
+        return;
+      }
+      if(e.code === 'Space' || e.key === ' ' || e.key === 'Enter'){
+        if(els.setMask.classList.contains('show') || els.resetMask.classList.contains('show') || els.adjMask.classList.contains('show')) return;
+        if(e.target && /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName)) return;
+        if(els.resultMask.classList.contains('show')){
+          e.preventDefault();
+          closeResult();
+          return;
+        }
+        e.preventDefault();
+        els.drawBtn.click();
+      }
+    });
+
+    // 页面隐藏 / 刷新前立即落盘（localStorage 同步写入 + 触发 IndexedDB 写入）
+    window.addEventListener('pagehide', flushSave);
+    document.addEventListener('visibilitychange', function(){
+      if(document.visibilityState === 'hidden') flushSave();
+    });
+  }
+
+  /* ---------- 启动 ---------- */
+  rebuildPeopleMap();
+  bindEvents();
+  render();
+  // 在线字体加载完成后重新按实际字宽校准姓名缩放
+  if(document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function'){
+    document.fonts.ready.then(scheduleGridLayout).catch(function(){});
+  }
+  loadState().then(function(saved){
+    if(!saved) return;
+    var savedVersion = parseInt(saved.schemaVersion, 10) || 1;
+    var restored = restoreState(saved);
+    rebuildPeopleMap();
+    render();
+    if(restored){
+      toast(savedVersion < 2 ? '已恢复抽奖进度，并升级到新版设置' : '已恢复上次的抽奖进度');
+    }
+    // 旧版缓存迁移：示例名单缓存替换为新版默认配置；自定义旧进度保留并补全新字段
+    if(savedVersion < 2){
+      if(restored || isLegacyDemoState(saved)) flushSave();
+    }else if(savedVersion === 2 && !restored){
+      // v2 旧内置名单缓存已失效，写入新的默认名单/部门上限/标题
+      flushSave();
+    }
+  }).catch(function(){ /* 读取失败时保持默认状态 */ });
+})();
+</script>
+</body>
+</html>
